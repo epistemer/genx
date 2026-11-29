@@ -163,9 +163,9 @@ work.
 
 | ✓ | ID | Item | Size | Done when |
 |---|----|------|------|-----------|
-| ☐ | M0.1 | Module `github.com/epistemer/genx` with a `go 1.26` directive, MIT license, README stub, and the packages: `cmd/genx`, `internal/manifest`, `internal/meta`, `internal/query`, `internal/render`, `internal/plan`, `internal/run`, `genxtest` | S | `go build ./...` passes |
-| ☐ | M0.2 | CI like cfgx's: Go {1.26, 1.27} × {linux, macOS, windows}; gofmt, `go vet`, staticcheck, `go test -race` | S | Green on all six jobs |
-| ☐ | M0.3 | Test harness: a `testscript` runner that builds a temporary module, and a golden-file helper with `-update`. Copied from cfgx's `internal/e2e` and `internal/golden`, which can't be imported | S | A trivial script passes on all three OSes |
+| ☑ | M0.1 | Module `github.com/epistemer/genx` with a `go 1.26` directive, MIT license, README stub, and the packages: `cmd/genx`, `internal/manifest`, `internal/meta`, `internal/query`, `internal/render`, `internal/plan`, `internal/run`, `genxtest` | S | `go build ./...` passes |
+| ☑ | M0.2 | CI like cfgx's: Go {1.26, 1.27} × {linux, macOS, windows}; gofmt, `go vet`, staticcheck, `go test -race` | S | Green on all six jobs |
+| ☑ | M0.3 | Test harness: a `testscript` runner that builds a temporary module, and a golden-file helper with `-update`. Copied from cfgx's `internal/e2e` and `internal/golden`, which can't be imported | S | A trivial script passes on all three OSes |
 | ☑ | M0.4 | Docs: ADR 0001 moves in as `docs/adr/0001`; this file as `docs/roadmap.md`; an ADR template, `status.md` and `ownership.md` | S | Merged |
 | ☑ | M0.5 | Cross-model review of ADR 0001 and this roadmap. Every finding becomes a change or a recorded rejection | S | Triage merged |
 
