@@ -174,8 +174,8 @@ func TestGenerated(t *testing.T) {
 genx orders steps by the domains they need (interface §9, Order): among the
 steps ready to run, producers go first, in manifest order, then generators.
 A producer reads no domain, so it always runs before the generators, and it
-can't read a file that a generator writes in the same run, and a producer that type-checks a package
-(cfgx's, `handlers gen`) fails when that package still holds a generator's
+can't read a file that a generator writes in the same run. A producer that
+type-checks a package (cfgx's, `handlers gen`) fails when that package still holds a generator's
 stale output (Confab's F33). Break the loop by hand: delete or fix the stale
 file, run `genx` again, and let the generators rewrite it.
 
