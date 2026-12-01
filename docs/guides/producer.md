@@ -168,3 +168,21 @@ func TestGenerated(t *testing.T) {
 	genxtest.AssertGenerated(t)
 }
 ```
+
+## 6. Order, and taking a producer out
+
+genx orders steps by the domains they need (interface §9, Order): among the
+steps ready to run, producers go first, in manifest order, then generators.
+A producer reads no domain, so it always runs before the generators, and it
+can't read a file that a generator writes in the same run, and a producer that type-checks a package
+(cfgx's, `handlers gen`) fails when that package still holds a generator's
+stale output (Confab's F33). Break the loop by hand: delete or fix the stale
+file, run `genx` again, and let the generators rewrite it.
+
+Removing a program from `genx.yaml` is not a pause. Every file in
+`genx.lock` that the run no longer produces is a leftover, and genx deletes
+it (§8). If you restore such a file from version control, it is not in the
+lock any more, so genx refuses to overwrite it (`exists and isn't in
+genx.lock`). Put the program back in `genx.yaml`, move the restored files
+away, and run `genx`: it writes them and adds them to the lock. Restoring
+`genx.lock` from version control along with the files also works.
