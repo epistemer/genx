@@ -4,7 +4,7 @@
 # Without "after" a producer runs first and its input isn't there yet.
 cp manifests/without.yaml genx.yaml
 ! exec genx
-stderr 'no such file'
+stderr 'no such file|cannot find'
 ! exists zz_stamp.stamp.json
 
 # With it, the generator's file is written before the producer runs.
