@@ -632,3 +632,174 @@ func TestMismatchErrorType(t *testing.T) {
 		t.Fatalf("mm.Error() = %q, want %q", mm.Error(), want)
 	}
 }
+
+func TestAfterOrdersWithoutDomains(t *testing.T) {
+	// The producer comes first in the manifest, but runs after the generator
+	// it names, though they share no domain (amendment A5).
+	steps := []plan.Step{
+		{Name: "producer p", Known: true, After: []string{"pkg:g"}},
+		{Name: "pkg:g", Needs: []domain.Domain{d("x", 1)}, Known: true},
+		{Name: "producer x", Known: true, Writes: []domain.Domain{d("x", 1)}},
+	}
+	order, err := plan.Order(steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{2, 1, 0}; !reflect.DeepEqual(order, want) {
+		t.Errorf("order = %v, want %v", order, want)
+	}
+}
+
+func TestAfterDoesNotHoldBackOtherSteps(t *testing.T) {
+	// A producer whose writes are unknown but that waits for a step must
+	// not make that step wait for it: that would be a deadlock.
+	steps := []plan.Step{
+		{Name: "producer p", After: []string{"pkg:g"}},
+		{Name: "pkg:g", Needs: []domain.Domain{d("x", 1)}, Known: true},
+		{Name: "producer x", Known: true, Writes: []domain.Domain{d("x", 1)}},
+	}
+	order, err := plan.Order(steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{2, 1, 0}; !reflect.DeepEqual(order, want) {
+		t.Errorf("order = %v, want %v", order, want)
+	}
+}
+
+func TestAfterErrors(t *testing.T) {
+	tests := []struct {
+		name    string
+		steps   []plan.Step
+		wantErr string
+	}{
+		{
+			name:    "unknown step",
+			steps:   []plan.Step{{Name: "producer p", After: []string{"pkg:g"}}},
+			wantErr: "producer p runs after pkg:g, which isn't a step",
+		},
+		{
+			name:    "itself",
+			steps:   []plan.Step{{Name: "producer p", After: []string{"producer p"}}},
+			wantErr: "producer p runs after itself",
+		},
+		{
+			name: "a cycle through a domain",
+			steps: []plan.Step{
+				{Name: "producer p", Known: true, After: []string{"pkg:g"}, Writes: []domain.Domain{d("x", 1)}},
+				{Name: "pkg:g", Needs: []domain.Domain{d("x", 1)}, Known: true},
+			},
+			wantErr: `these steps wait for each other (a domain one needs, or an "after"): producer p (runs after pkg:g); pkg:g (needs x/v1, written by producer p)`,
+		},
+		{
+			name: "a cycle of afters",
+			steps: []plan.Step{
+				{Name: "a", Known: true, After: []string{"b"}},
+				{Name: "b", Known: true, After: []string{"a"}},
+			},
+			wantErr: `these steps wait for each other (a domain one needs, or an "after"): a (runs after b); b (runs after a)`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := plan.Order(tc.steps)
+			if err == nil || err.Error() != tc.wantErr {
+				t.Errorf("error = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestAfterUnknownProducerHoldsBackConsumers(t *testing.T) {
+	// handlers' writes aren't known yet (its file isn't on disk), and it waits
+	// for enums. openapi needs handlers' domain; it must not run first. enums
+	// is a prerequisite of handlers, so it isn't held back.
+	steps := []plan.Step{
+		{Name: "producer handlers", After: []string{"gen:enums"}},
+		{Name: "api:openapi", Needs: []domain.Domain{d("handlers", 1)}, Known: true},
+		{Name: "gen:enums", Needs: []domain.Domain{d("seed", 1)}, Known: true},
+		{Name: "producer seed", Known: true, Writes: []domain.Domain{d("seed", 1)}},
+	}
+	p, err := plan.New(steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for {
+		i, ok, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		order = append(order, steps[i].Name)
+		var wrote []domain.Domain
+		if steps[i].Name == "producer handlers" {
+			wrote = []domain.Domain{d("handlers", 1)} // learned when it has run
+		} else {
+			wrote = steps[i].Writes
+		}
+		if err := p.Done(i, wrote); err != nil {
+			t.Fatalf("after %v: %v", order, err)
+		}
+	}
+	want := []string{"producer seed", "gen:enums", "producer handlers", "api:openapi"}
+	if !reflect.DeepEqual(order, want) {
+		t.Errorf("order = %v, want %v", order, want)
+	}
+}
+
+func TestCycleErrorBlamesTheEdgeOnTheCycle(t *testing.T) {
+	// p is on a domain cycle with q; its pending "after" step is no part of
+	// it, and must not be named.
+	steps := []plan.Step{
+		{Name: "p", Needs: []domain.Domain{d("y", 1)}, Writes: []domain.Domain{d("x", 1)}, After: []string{"bystander"}, Known: true},
+		{Name: "q", Needs: []domain.Domain{d("x", 1)}, Writes: []domain.Domain{d("y", 1)}, Known: true},
+		{Name: "bystander", Needs: []domain.Domain{d("z", 1)}, Known: true},
+		{Name: "r", Writes: []domain.Domain{d("z", 1)}, Known: true},
+	}
+	_, err := plan.Order(steps)
+	want := "these steps need each other's domains: p (needs y/v1, written by q); q (needs x/v1, written by p)"
+	if err == nil || err.Error() != want {
+		t.Errorf("error = %v, want %q", err, want)
+	}
+}
+
+func TestTwoUnknownProducersAfterDifferentGenerators(t *testing.T) {
+	// Each producer waits for its own generator; neither generator may be
+	// held back by the other producer for good.
+	steps := []plan.Step{
+		{Name: "producer seed"},
+		{Name: "producer first", After: []string{"gen:stamp"}},
+		{Name: "producer second", After: []string{"gen:other"}},
+		{Name: "gen:stamp", Needs: []domain.Domain{d("seed", 1)}, Known: true},
+		{Name: "gen:other", Needs: []domain.Domain{d("seed", 1)}, Known: true},
+	}
+	p, err := plan.New(steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for {
+		i, ok, err := p.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		order = append(order, steps[i].Name)
+		var wrote []domain.Domain
+		if i == 0 {
+			wrote = []domain.Domain{d("seed", 1)}
+		}
+		if err := p.Done(i, wrote); err != nil {
+			t.Fatalf("after %v: %v", order, err)
+		}
+	}
+	want := []string{"producer seed", "gen:stamp", "producer first", "gen:other", "producer second"}
+	if !reflect.DeepEqual(order, want) {
+		t.Errorf("order = %v, want %v", order, want)
+	}
+}

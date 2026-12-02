@@ -1,0 +1,104 @@
+# Amendment A5: what genx writes before a producer that runs after generators.
+
+cp manifests/two.yaml genx.yaml
+
+# Two producers, each after its own generator. The second fails; the lock
+# already lists both generators' files, so neither is "not written by genx".
+cp data/seed_a.json data/seed.json
+! exec genx
+stderr 'boom'
+exists zz_a.stamp.json
+grep '^zz_a.stamp.json example.com/app/gen:stamp$' genx.lock
+grep '^zz_other.other.json example.com/app/gen:other$' genx.lock
+
+# The generator's input changes while the lock is the partial one: the file is
+# still genx's, so it is written again.
+cp data/seed_b.json data/seed.json
+cp manifests/ok.yaml genx.yaml
+exec genx
+exists zz_b.stamp.json
+
+# A generator that no longer writes a file: it is deleted before the producer
+# that runs after it, which would otherwise see it, and dropped from the lock.
+! exists zz_a.stamp.json
+stdout '(?s)deleted zz_a.stamp.json.*copy: wrote out/zz_copy.stamp.json'
+! grep 'zz_a.stamp.json' genx.lock
+exec genx
+! stdout '^(wrote|deleted) '
+exec genx check
+
+# check says which of the generator's outputs is stale before the producer's
+# own check fails on the disk.
+cp manifests/checked.yaml genx.yaml
+cp data/tampered.json zz_b.stamp.json
+! exec genx check
+stderr 'stale     zz_b.stamp.json \(example.com/app/gen:stamp\)'
+stderr 'producer  copy: fail copy-is-stale'
+
+-- gen/gen.go --
+package gen
+-- gen/genx.meta.yaml --
+version: 1
+generators:
+  stamp:
+    doc: writes a stamp named after the seed
+    needs: [seed/v1]
+    emits: stamp/v1
+    units: '{domain: "stamp/v1", name: .["seed/v1"][0].name}'
+    out: '"zz_" + .name + ".stamp.json"'
+  other:
+    doc: writes another file
+    needs: [seed/v1]
+    emits: other/v1
+    units: '{domain: "other/v1"}'
+    out: '"zz_other.other.json"'
+-- out/.keep --
+-- data/seed_a.json --
+{"domain": "seed/v1", "name": "a"}
+-- data/seed_b.json --
+{"domain": "seed/v1", "name": "b"}
+-- data/tampered.json --
+{"domain": "stamp/v1", "name": "tampered"}
+-- data/seed.json --
+{"domain": "seed/v1", "name": "a"}
+-- manifests/two.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: first
+    run: [produce, zz_a.stamp.json, out/zz_first.stamp.json]
+    after: [example.com/app/gen:stamp]
+    emits: [out/zz_first.stamp.json]
+  - name: second
+    run: [fail, boom]
+    after: [example.com/app/gen:other]
+    emits: [out/zz_second.other.json]
+use:
+  - example.com/app/gen: [stamp, other]
+-- manifests/ok.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: copy
+    run: [produce, zz_b.stamp.json, out/zz_copy.stamp.json]
+    after: [example.com/app/gen:stamp]
+    emits: [out/zz_copy.stamp.json]
+use:
+  - example.com/app/gen: [stamp, other]
+-- manifests/checked.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: copy
+    run: [produce, zz_b.stamp.json, out/zz_copy.stamp.json]
+    check: [fail, copy-is-stale]
+    after: [example.com/app/gen:stamp]
+    emits: [out/zz_copy.stamp.json]
+use:
+  - example.com/app/gen: [stamp, other]

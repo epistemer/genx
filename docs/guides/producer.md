@@ -173,11 +173,30 @@ func TestGenerated(t *testing.T) {
 
 genx orders steps by the domains they need (interface §9, Order): among the
 steps ready to run, producers go first, in manifest order, then generators.
-A producer reads no domain, so it always runs before the generators, and it
-can't read a file that a generator writes in the same run. A producer that
-type-checks a package (cfgx's, `handlers gen`) fails when that package still holds a generator's
-stale output (Confab's F33). Break the loop by hand: delete or fix the stale
-file, run `genx` again, and let the generators rewrite it.
+A producer reads no domain, so it runs before the generators unless you say
+otherwise, and it can't read a file that a generator writes in the same run.
+
+**`after`** (amendment A5, from v0.3.0) says otherwise. A producer that
+type-checks a package (cfgx's, `handlers gen`) fails when that package still
+holds a generator's stale output (Confab's F33). Name the generator:
+
+```yaml
+producers:
+  - name: routes
+    run: [go, tool, handlers, gen, ./internal/admin]
+    after: [github.com/epistemer/models:views]   # <package>:<generator>
+    emits: [internal/admin/adminroutes/zz_adminroutes.routes.json]
+```
+
+genx runs that producer after the generator and writes the generator's files
+to disk first, so the producer sees what a fresh run produces. The name is the
+one `genx list` prints, and the generator must be switched on in `use`. A
+producer that needs another producer's output keeps using `needs`. `genx
+check` runs in the same order and writes nothing, so a producer's `check` sees
+the disk as it is.
+
+Without `after` (or on genx v0.2.x), break the loop by hand: delete or fix the
+stale file, run `genx` again, and let the generators rewrite it.
 
 Removing a program from `genx.yaml` is not a pause. Every file in
 `genx.lock` that the run no longer produces is a leftover, and genx deletes

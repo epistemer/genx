@@ -9,8 +9,11 @@ import (
 
 // Step is one producer or generator, as the plan sees it.
 type Step struct {
-	Name   string // for messages, e.g. "producer settings" or "github.com/epistemer/i18n:labels"
-	Needs  []domain.Domain
+	Name  string // for messages, e.g. "producer settings" or "github.com/epistemer/i18n:labels"
+	Needs []domain.Domain
+	// After names steps that must have run before this one, whatever they
+	// write (a producer's "after" key, interface amendment A5).
+	After  []string
 	Writes []domain.Domain // what the step is known, or guessed, to write
 	Known  bool            // false: a producer whose writes are learned when it has run
 	// Peeked marks Writes as a guess: a producer's domains read from files
@@ -24,6 +27,11 @@ type Plan struct {
 	finished     []bool
 	actualWrites [][]domain.Domain
 	lenient      bool // Order: report the order, not missing domains
+	// relaxed: a producer with "after" whose writes aren't known no longer
+	// holds back steps that aren't its prerequisites. Next sets it only when
+	// nothing is ready without it, so two such producers waiting for
+	// different generators can't hold those generators back from each other.
+	relaxed bool
 }
 
 // New checks what can be checked up front and returns a plan.
@@ -37,7 +45,18 @@ func New(steps []Step) (*Plan, error) {
 		seen[s.Name] = true
 		copied[i] = s
 		copied[i].Needs = append([]domain.Domain(nil), s.Needs...)
+		copied[i].After = append([]string(nil), s.After...)
 		copied[i].Writes = append([]domain.Domain(nil), s.Writes...)
+	}
+	for _, s := range copied {
+		for _, a := range s.After {
+			switch {
+			case a == s.Name:
+				return nil, fmt.Errorf("%s runs after itself", s.Name)
+			case !seen[a]:
+				return nil, fmt.Errorf("%s runs after %s, which isn't a step", s.Name, a)
+			}
+		}
 	}
 	return &Plan{
 		steps:        copied,
@@ -60,14 +79,19 @@ func (p *Plan) Next() (i int, ok bool, err error) {
 		}
 		return 0, false, p.checkAllWritten()
 	}
-	for cand := range p.steps {
-		if !p.finished[cand] && p.isReady(cand) {
-			if err := p.validateChosen(cand); err != nil {
-				return 0, false, err
+	for _, relaxed := range []bool{false, true} {
+		p.relaxed = relaxed
+		for cand := range p.steps {
+			if !p.finished[cand] && p.isReady(cand) {
+				p.relaxed = false
+				if err := p.validateChosen(cand); err != nil {
+					return 0, false, err
+				}
+				return cand, true, nil
 			}
-			return cand, true, nil
 		}
 	}
+	p.relaxed = false
 	return 0, false, p.cycleError()
 }
 
@@ -129,7 +153,23 @@ func (p *Plan) pending() bool {
 	return false
 }
 
+// pendingAfter returns the steps cand must run after that haven't.
+func (p *Plan) pendingAfter(cand int) []int {
+	var out []int
+	for _, a := range p.steps[cand].After {
+		for w := range p.steps {
+			if w != cand && !p.finished[w] && p.steps[w].Name == a {
+				out = append(out, w)
+			}
+		}
+	}
+	return out
+}
+
 func (p *Plan) isReady(cand int) bool {
+	if len(p.pendingAfter(cand)) > 0 {
+		return false
+	}
 	for _, d := range p.steps[cand].Needs {
 		if p.pendingKnownWriter(d, cand) >= 0 {
 			return false
@@ -142,12 +182,51 @@ func (p *Plan) isReady(cand int) bool {
 	// deadlock; Done catches it if it turns out to write a needed domain.)
 	if len(p.steps[cand].Needs) > 0 {
 		for w := range p.steps {
-			if w != cand && !p.finished[w] && !p.steps[w].Known && len(p.steps[w].Needs) == 0 {
-				return false
+			if w == cand || p.finished[w] || p.steps[w].Known || len(p.steps[w].Needs) > 0 {
+				continue
 			}
+			// A producer that waits for steps can't run first, but it still
+			// holds back every step that isn't one of its prerequisites:
+			// those must run before it, the rest after it.
+			if len(p.steps[w].After) > 0 && (p.relaxed || p.reaches(w, cand)) {
+				continue
+			}
+			return false
 		}
 	}
 	return true
+}
+
+// reaches reports whether goal is a pending step that from waits for,
+// directly or through others: a pending "after", or a pending known writer
+// of a domain.
+func (p *Plan) reaches(from, goal int) bool {
+	seen := make([]bool, len(p.steps))
+	stack := p.waitsFor(from)
+	for len(stack) > 0 {
+		x := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if x == goal {
+			return true
+		}
+		if !seen[x] {
+			seen[x] = true
+			stack = append(stack, p.waitsFor(x)...)
+		}
+	}
+	return false
+}
+
+// waitsFor returns the pending steps cand waits for: its "after" steps and
+// the known writers of the domains it needs.
+func (p *Plan) waitsFor(cand int) []int {
+	ws := p.pendingAfter(cand)
+	for _, d := range p.steps[cand].Needs {
+		if w := p.pendingKnownWriter(d, cand); w >= 0 {
+			ws = append(ws, w)
+		}
+	}
+	return ws
 }
 
 // pendingKnownWriter returns the lowest-indexed pending step other than
@@ -169,45 +248,35 @@ func (p *Plan) pendingKnownWriter(d domain.Domain, except int) int {
 }
 
 // cycleError names the steps that wait on each other: those on a cycle of
-// "needs a domain that a pending step writes", not the steps merely
-// waiting behind one.
+// "needs a domain that a pending step writes" or "runs after a pending
+// step", not the steps merely waiting behind one.
 func (p *Plan) cycleError() error {
-	next := func(cand int) []int {
-		var ws []int
-		for _, d := range p.steps[cand].Needs {
-			if w := p.pendingKnownWriter(d, cand); w >= 0 {
-				ws = append(ws, w)
-			}
-		}
-		return ws
-	}
-	onCycle := func(start int) bool {
-		seen := make([]bool, len(p.steps))
-		stack := next(start)
-		for len(stack) > 0 {
-			w := stack[len(stack)-1]
-			stack = stack[:len(stack)-1]
-			if w == start {
-				return true
-			}
-			if !seen[w] {
-				seen[w] = true
-				stack = append(stack, next(w)...)
-			}
-		}
-		return false
-	}
 	var parts []string
+	byAfter := false
 	for cand := range p.steps {
-		if p.finished[cand] || !onCycle(cand) {
+		if p.finished[cand] || !p.reaches(cand, cand) {
+			continue
+		}
+		// Name the edge that leads back to cand.
+		for _, a := range p.pendingAfter(cand) {
+			if a == cand || p.reaches(a, cand) {
+				parts = append(parts, fmt.Sprintf("%s (runs after %s)", p.steps[cand].Name, p.steps[a].Name))
+				byAfter = true
+				break
+			}
+		}
+		if len(parts) > 0 && strings.HasPrefix(parts[len(parts)-1], p.steps[cand].Name+" (runs after") {
 			continue
 		}
 		for _, d := range p.steps[cand].Needs {
-			if w := p.pendingKnownWriter(d, cand); w >= 0 {
+			if w := p.pendingKnownWriter(d, cand); w >= 0 && (w == cand || p.reaches(w, cand)) {
 				parts = append(parts, fmt.Sprintf("%s (needs %s, written by %s)", p.steps[cand].Name, d, p.steps[w].Name))
 				break
 			}
 		}
+	}
+	if byAfter {
+		return fmt.Errorf("these steps wait for each other (a domain one needs, or an \"after\"): %s", strings.Join(parts, "; "))
 	}
 	return fmt.Errorf("these steps need each other's domains: %s", strings.Join(parts, "; "))
 }

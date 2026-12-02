@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.3.0 (2026-12-02)
+
+Interface amendment A5, a producer that runs after named generators
+([docs/interface.md](docs/interface.md) §13), for Confab's F33: a change to
+sqlc's options broke the pipeline because cfgx's producer and `handlers gen`
+type-check packages that hold generated files.
+
+- **`producers[].after`** is a list of `<package>:<generator>`, as `genx list`
+  and `genx.lock` name them. The producer runs after those generators, and
+  genx writes their files before it runs, so the producer finds them on
+  disk. The lock is written with them first, so a producer that fails leaves
+  nothing genx would refuse to overwrite.
+- **Errors:** an `after` that names a generator `use` doesn't switch on, a
+  repeat, a malformed name, and a cycle through `after` and domains.
+- **`genx check`** orders steps the same way and still writes nothing; it
+  reports the named generators' stale or missing outputs before the
+  producer's `check` runs.
+- **Leftovers of the named generators** (files they no longer write) are
+  deleted before the producer runs, and the lock is written before the files.
+- **`genx list`** shows a producer's `after`.
+
+Nothing that worked with v0.2.0 changes: a manifest without `after` runs
+exactly as before.
+
 ## v0.2.0 (2026-11-14)
 
 Interface amendment A4, parameters for a generator

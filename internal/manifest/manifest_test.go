@@ -306,3 +306,38 @@ producers:
 		}
 	}
 }
+
+func TestParseAfter(t *testing.T) {
+	ok := `version: 1
+producers:
+  - name: p
+    run: [x]
+    after: [example.com/app/gen:g, github.com/epistemer/i18n:labels]
+    emits: [zz_p.json]
+`
+	m, err := Parse("genx.yaml", []byte(ok))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(m.Producers[0].After, " "); got != "example.com/app/gen:g github.com/epistemer/i18n:labels" {
+		t.Errorf("After = %q", got)
+	}
+	tests := []struct{ name, after, want string }{
+		{"not a sequence", "after: example.com/app/gen:g", "must be a sequence"},
+		{"no colon", "after: [gen]", `"gen" isn't a generator`},
+		{"empty generator", `after: ["example.com/app/gen:"]`, "isn't a generator"},
+		{"two colons", "after: [a:b:c]", "isn't a generator"},
+		{"a space", `after: ["a b:c"]`, "isn't a generator"},
+		{"twice", "after: [a:b, a:b]", `"a:b" is listed twice`},
+		{"not a string", "after: [[a]]", "after[0]"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "version: 1\nproducers:\n  - name: p\n    run: [x]\n    " + tc.after + "\n    emits: [zz_p.json]\n"
+			_, err := Parse("genx.yaml", []byte(src))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want it to contain %q", err, tc.want)
+			}
+		})
+	}
+}

@@ -27,8 +27,12 @@ type Producer struct {
 	Check   []string
 	Timeout time.Duration
 	Needs   []domain.Domain
-	Emits   []Emit
-	Line    int
+	// After lists generators, as "<package>:<generator>", that run before
+	// this producer, so it can read what they wrote to disk (interface
+	// amendment A5).
+	After []string
+	Emits []Emit
+	Line  int
 }
 
 // Emit represents a domain file written by a producer.
@@ -136,7 +140,7 @@ func parseProducer(file string, node *yaml.Node, path string, seenProducers map[
 		Line:    node.Line,
 	}
 
-	entries := yamlx.MappingEntries(file, node, path, []string{"name", "dir", "run", "check", "timeout", "needs", "emits"}, errs)
+	entries := yamlx.MappingEntries(file, node, path, []string{"name", "dir", "run", "check", "timeout", "needs", "after", "emits"}, errs)
 
 	// name: required, pattern [a-z][a-z0-9-]*, unique
 	nameEntry := yamlx.FindEntry(entries, "name")
@@ -218,6 +222,34 @@ func parseProducer(file string, node *yaml.Node, path string, seenProducers map[
 						p.Needs = append(p.Needs, dom)
 					}
 				}
+			}
+		}
+	}
+
+	// after: optional, sequence of "<package>:<generator>"
+	if afterEntry := yamlx.FindEntry(entries, "after"); afterEntry != nil {
+		afterPath := yamlx.FieldPath(path, "after")
+		if afterEntry.ValNode.Kind != yaml.SequenceNode {
+			errs.Add(afterEntry.ValNode.Line, afterPath, "must be a sequence")
+		} else {
+			seen := map[string]bool{}
+			for j, child := range afterEntry.ValNode.Content {
+				elemPath := yamlx.Index(afterPath, j)
+				ref, ok := yamlx.ReadString(child, elemPath, errs)
+				if !ok {
+					continue
+				}
+				pkg, gen, found := strings.Cut(ref, ":")
+				if !found || pkg == "" || gen == "" || strings.Contains(gen, ":") || strings.ContainsAny(ref, " \t") {
+					errs.Add(child.Line, elemPath, fmt.Sprintf("%q isn't a generator: want \"<package>:<generator>\", as genx list and %s show it", ref, "genx.lock"))
+					continue
+				}
+				if seen[ref] {
+					errs.Add(child.Line, elemPath, fmt.Sprintf("%q is listed twice", ref))
+					continue
+				}
+				seen[ref] = true
+				p.After = append(p.After, ref)
 			}
 		}
 	}

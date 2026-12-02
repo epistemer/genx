@@ -4,6 +4,21 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-02: amendment A5, a producer runs after named generators; v0.3.0
+
+- **Asked by you:** F33's first half (neozp D13, 2026-12-02): a manifest key
+  on a producer that names generators it runs after.
+- **Landed:** `producers[].after`, `<package>:<generator>`; the plan waits for
+  them; before the producer runs, genx writes those generators' outputs and
+  the lock with them added, so the producer finds them on disk and a failure
+  leaves nothing genx would refuse to overwrite. Errors for an unknown or
+  unswitched generator, a repeat, a bad name and a cycle. `genx list` shows
+  `after`. ADR 0009, interface A5, the producer guide §6, the `genx` skill.
+- **Decided for you:** only the details in A5's last list (leftovers still go
+  at the end; a producer's `check` sees the disk). Each can be overturned.
+- **Next:** nothing planned until Confab or neozp's producers find something.
+- **Waiting on you:** nothing.
+
 ## 2026-11-24: Confab's answers, F31 and the v1 gate (docs only)
 
 - **Landed** (docs only, straight to `main`):

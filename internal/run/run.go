@@ -88,9 +88,14 @@ func (s *state) execute(m *manifest.Manifest, gens []generator) error {
 			g := gens[i-len(m.Producers)]
 			wrote, err = g.writes(), s.generate(g)
 		case check:
+			// What the producer's check sees is the disk: say first which
+			// of its generators' outputs are stale, as that may be why it fails.
+			s.compareAfter(m.Producers[i])
 			wrote, err = s.checkProducer(m.Producers[i])
 		default:
-			wrote, err = s.produce(m.Producers[i])
+			if err = s.flushAfter(prev, m.Producers[i]); err == nil {
+				wrote, err = s.produce(m.Producers[i])
+			}
 		}
 		if err != nil {
 			return err
@@ -192,7 +197,26 @@ func (s *state) load() (*manifest.Manifest, []generator, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := checkAfter(m.Producers, gens); err != nil {
+		return nil, nil, err
+	}
 	return m, gens, nil
+}
+
+// checkAfter refuses an "after" that names no generator switched on in use.
+func checkAfter(producers []manifest.Producer, gens []generator) error {
+	on := map[string]bool{}
+	for _, g := range gens {
+		on[g.step] = true
+	}
+	for _, p := range producers {
+		for _, a := range p.After {
+			if !on[a] {
+				return fmt.Errorf("producer %s: after %q: no such generator is switched on in use (genx list shows the steps, and the generators the module graph offers)", p.Name, a)
+			}
+		}
+	}
+	return nil
 }
 
 // FindRoot returns the nearest directory at or above dir that holds a
@@ -228,6 +252,10 @@ type state struct {
 	owners map[string]string
 	// outputs are the generators' files, in the order they were rendered.
 	outputs []output
+	// early holds the generators' files written before a producer that
+	// runs after them, by path to step (flushAfter), so each later flush
+	// keeps them in the lock.
+	early map[string]string
 	// check is set for genx check, which writes nothing.
 	check bool
 	// problems are what genx check found, in the order it found them;
@@ -256,7 +284,7 @@ type output struct {
 func (s *state) steps(producers []manifest.Producer, gens []generator) []plan.Step {
 	var steps []plan.Step
 	for _, p := range producers {
-		st := plan.Step{Name: "producer " + p.Name, Needs: p.Needs, Known: true}
+		st := plan.Step{Name: "producer " + p.Name, Needs: p.Needs, After: p.After, Known: true}
 		for _, e := range p.Emits {
 			d, ok := s.peekDomain(e)
 			if !ok {
