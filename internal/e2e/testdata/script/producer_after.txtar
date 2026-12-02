@@ -47,8 +47,7 @@ cp manifests/unknown.yaml genx.yaml
 cmp stderr want/unknown.txt
 cp manifests/badref.yaml genx.yaml
 ! exec genx
-stderr 'genx.yaml:9: producers.1..after.0.'
-stderr 'isn.t a generator'
+cmp stderr want/badref.txt
 cp manifests/repeat.yaml genx.yaml
 ! exec genx
 stderr 'is listed twice'
@@ -164,6 +163,8 @@ producers:
         domain: copy/v1
 use:
   - example.com/app/gen: [later]
+-- want/badref.txt --
+genx: genx.yaml:9: producers[1].after[0]: "stamp" isn't a generator: want "<package>:<generator>", as genx list and genx.lock show it
 -- want/unknown.txt --
 genx: producer copy: after "example.com/app/gen:nothing": no such generator is switched on in use (genx list shows the steps, and the generators the module graph offers)
 -- want/cycle.txt --
