@@ -34,16 +34,20 @@ find the new files.
 them (an unknown writer that has an `after` no longer holds back other steps,
 so it can't deadlock a generator it waits for). Before such a producer runs,
 genx applies §7–8's rules to those outputs, writes the changed ones and writes
-the lock as the previous lock plus them. Leftovers stay a job for the end of
-the run. `genx check` orders the same way and writes nothing.
+the lock (the previous lock, less the named generators' files that nothing writes
+any more, plus every file written early in the run), deletes those unwritten
+files, and then writes the outputs. Other leftovers stay a job for the end of
+the run. `genx check` orders the same way, reports the named generators' stale
+or missing outputs, and writes nothing. Review 0013 (below) found the
+first design's lock-accumulation, leftover and ordering bugs.
 
 ## Consequences
 
 - Manifests without `after` behave exactly as before.
 - A producer that fails after the flush leaves its generators' files on disk
   and in the lock: the next run starts from there.
-- A file a generator no longer writes can still be on disk when the producer
-  runs; one more run is clean.
+- A file a named generator no longer writes is deleted before the producer, so
+  it can't wedge a producer's type-check; other leftovers wait for the end.
 - A producer's `check` cannot see a generator's in-memory output: only the
   disk. `genx check` still reports that output stale.
 - Docs: interface §3, §9 and A5; the producer guide §6; the `genx` skill.

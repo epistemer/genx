@@ -88,6 +88,9 @@ func (s *state) execute(m *manifest.Manifest, gens []generator) error {
 			g := gens[i-len(m.Producers)]
 			wrote, err = g.writes(), s.generate(g)
 		case check:
+			// What the producer's check sees is the disk: say first which
+			// of its generators' outputs are stale, as that may be why it fails.
+			s.compareAfter(m.Producers[i])
 			wrote, err = s.checkProducer(m.Producers[i])
 		default:
 			if err = s.flushAfter(prev, m.Producers[i]); err == nil {
@@ -249,6 +252,10 @@ type state struct {
 	owners map[string]string
 	// outputs are the generators' files, in the order they were rendered.
 	outputs []output
+	// early holds the generators' files written before a producer that
+	// runs after them, by path to step (flushAfter), so each later flush
+	// keeps them in the lock.
+	early map[string]string
 	// check is set for genx check, which writes nothing.
 	check bool
 	// problems are what genx check found, in the order it found them;

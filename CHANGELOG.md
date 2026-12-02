@@ -14,7 +14,11 @@ type-check packages that hold generated files.
   nothing genx would refuse to overwrite.
 - **Errors:** an `after` that names a generator `use` doesn't switch on, a
   repeat, a malformed name, and a cycle through `after` and domains.
-- **`genx check`** orders steps the same way and still writes nothing.
+- **`genx check`** orders steps the same way and still writes nothing; it
+  reports the named generators' stale or missing outputs before the
+  producer's `check` runs.
+- **Leftovers of the named generators** (files they no longer write) are
+  deleted before the producer runs, and the lock is written before the files.
 - **`genx list`** shows a producer's `after`.
 
 Nothing that worked with v0.2.0 changes: a manifest without `after` runs

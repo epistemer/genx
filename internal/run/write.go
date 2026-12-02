@@ -9,8 +9,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/epistemer/genx/internal/manifest"
 	"github.com/epistemer/genx/internal/render"
 )
 
@@ -159,17 +161,9 @@ func (s *state) compare(prev lock) error {
 	produced := map[string]bool{}
 	for _, o := range s.outputs {
 		produced[o.path] = true
-		actual, b, err := s.onDisk(o.path)
-		switch {
-		case err != nil:
-			return err
-		case actual == "":
-			s.problem("missing   %s (%s)", o.path, o.step)
-		case actual != o.path:
-			s.problem("stale     %s (%s; on disk as %s)", o.path, o.step, actual)
-		case !bytes.Equal(b, o.data):
-			s.problem("stale     %s (%s)", o.path, o.step)
-		}
+	}
+	if err := s.compareOutputs(s.outputs); err != nil {
+		return err
 	}
 	for _, p := range prev.sorted() {
 		if produced[p] {
@@ -191,6 +185,36 @@ func (s *state) compare(prev lock) error {
 	return s.problemsErr()
 }
 
+// compareOutputs reports each of outs that is missing or stale on disk.
+func (s *state) compareOutputs(outs []output) error {
+	for _, o := range outs {
+		actual, b, err := s.onDisk(o.path)
+		switch {
+		case err != nil:
+			return err
+		case actual == "":
+			s.problem("missing   %s (%s)", o.path, o.step)
+		case actual != o.path:
+			s.problem("stale     %s (%s; on disk as %s)", o.path, o.step, actual)
+		case !bytes.Equal(b, o.data):
+			s.problem("stale     %s (%s)", o.path, o.step)
+		}
+	}
+	return nil
+}
+
+// compareAfter reports what is stale among the outputs of the generators a
+// producer runs after, before its check command runs against the disk.
+func (s *state) compareAfter(p manifest.Producer) {
+	var outs []output
+	for _, o := range s.outputs {
+		if slices.Contains(p.After, o.step) {
+			outs = append(outs, o)
+		}
+	}
+	_ = s.compareOutputs(outs)
+}
+
 // problemsErr is genx check's verdict, nil when nothing was found.
 func (s *state) problemsErr() error {
 	if len(s.problems) == 0 {
@@ -205,7 +229,11 @@ func (s *state) problemsErr() error {
 }
 
 func (s *state) problem(format string, args ...any) {
-	s.problems = append(s.problems, fmt.Sprintf(format, args...))
+	msg := fmt.Sprintf(format, args...)
+	if slices.Contains(s.problems, msg) {
+		return
+	}
+	s.problems = append(s.problems, msg)
 }
 
 func isGo(p string) bool { return strings.HasSuffix(p, ".go") }

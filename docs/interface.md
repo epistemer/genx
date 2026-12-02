@@ -258,11 +258,15 @@ models/zz_enums.labels.json example.com/app/internal/gen:enum-labels
   that names a generator `use` doesn't switch on, or two steps writing one
   file is an error.
 - **A producer with `after`** (A5) finds the files of the generators it names
-  on disk: genx writes them, under §7 and §8's rules, just before it runs the
-  producer, and writes the lock with them added to the previous lock's lines.
-  Nothing else is written early, and leftovers are deleted at the end of the
-  run as before. `genx check` runs the steps in the same order and writes
-  nothing, so a producer's `check` sees the files as they are on disk.
+  on disk as a finished run leaves them: just before it runs the producer,
+  genx applies §7 and §8's rules to those generators' outputs, writes the lock
+  (the previous lock's lines, less the files of those generators that nothing
+  writes any more, plus every file written early in this run), deletes those
+  now-unwritten files, and writes the outputs whose bytes changed. Nothing
+  else is written early; other leftovers are deleted at the end of the run as
+  before. `genx check` runs the steps in the same order and writes nothing: it
+  reports which of those generators' outputs are stale or missing, then runs
+  the producer's `check`, which sees the disk as it is.
 - **Producers** run with the environment genx has, less the variables
   `go generate` sets for its directive (A2), in their `dir`, with their
   output prefixed by `<name>: `. After `run`, and under `check`, each
@@ -442,17 +446,26 @@ output, until someone fixed the file by hand. epistemer chose, on
    generator it names. A cycle, through domains or `after`, is the error it
    was.
 4. **The files are on disk when the producer starts.** Before running a
-   producer with `after`, genx writes the named generators' outputs (the rules
-   of §7–8 apply to them, in one preflight) and writes the lock as the
-   previous lock's lines plus those files. If the producer then fails, the
-   lock already lists what genx wrote, so the next run can write it again.
-5. **`genx check`** orders the steps the same way and writes nothing: the
-   producer's `check` command runs after the generators have rendered in
-   memory, and sees the disk as it is. A stale generator output shows up
-   as stale, as before.
+   producer with `after`, genx applies §7–8's rules to the named generators'
+   outputs in one preflight, writes the lock (the previous lock's lines, less
+   those generators' files that nothing writes any more, plus every file
+   written early in this run), deletes those unwritten files, and then writes
+   the outputs whose bytes changed. The lock goes first, so a run that stops
+   anywhere (the producer fails, Ctrl-C) leaves no file genx would refuse to
+   overwrite, and the next run starts from there.
+5. **`genx check`** orders the steps the same way and writes nothing: it
+   reports the named generators' stale or missing outputs, then runs the
+   producer's `check` command, which sees the disk as it is.
 
 What the design left open, decided by Claude (each can be overturned):
 
-- Leftovers are still deleted at the end, so a file a generator no longer
-  writes can still be on disk when the producer runs. The next run is clean.
+- Leftovers of other generators are still deleted at the end of the run; only
+  those of the generators a producer names are deleted before it, because
+  that producer can't type-check past a file they no longer write.
 - A producer's `check` is not given the generators' in-memory output.
+- **Ordering of producers whose writes aren't known yet** (a first run, its
+  file isn't on disk). Such a producer with `after` holds back the steps that
+  need a domain, except its own prerequisites, so a consumer of what it will
+  write waits for it. If two such producers wait for different generators and
+  that leaves nothing ready, the hold is dropped and the usual "run genx
+  again" check applies.

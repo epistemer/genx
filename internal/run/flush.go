@@ -2,61 +2,101 @@ package run
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/epistemer/genx/internal/manifest"
+	"github.com/epistemer/genx/internal/render"
 )
 
-// flushAfter writes the outputs of the generators a producer runs after, so
-// the producer finds them on disk (interface.md §3, A5). It applies the rules
-// of §7-8 to those outputs only, writes the ones whose bytes changed, and
-// writes the lock with them added to the previous lock's lines, so a run that
-// stops at the producer leaves nothing genx would refuse to overwrite. Leftover
-// output is deleted at the end of the run, as before: the producer can still
-// see a file a generator no longer writes until the next run.
+// flushAfter makes the generators a producer runs after leave their files on
+// disk the way a finished run would, so the producer finds them (interface.md
+// §3, A5). Those generators have all rendered, so their outputs are final. It
+// applies §7–8's rules to them, deletes the files the previous lock credits to
+// them that they no longer write, writes the lock (the previous lock's lines,
+// less those deleted, plus every file flushed so far in this run) and then the
+// outputs whose bytes changed. The lock goes first, so a run that stops
+// anywhere leaves no file genx would refuse to overwrite. Other leftovers are
+// deleted at the end of the run, as before.
 func (s *state) flushAfter(prev lock, p manifest.Producer) error {
 	var outs []output
+	produced := map[string]bool{}
 	for _, o := range s.outputs {
+		produced[o.path] = true
 		if slices.Contains(p.After, o.step) {
 			outs = append(outs, o)
 		}
 	}
-	if len(outs) == 0 {
-		return nil
+	// Files of these generators in the previous lock that this run no longer
+	// writes, still on disk under that name.
+	var gone []string
+	var problems []string
+	for _, f := range prev.sorted() {
+		if produced[f] || !slices.Contains(p.After, prev.steps[f]) {
+			continue
+		}
+		actual, b, err := s.onDisk(f)
+		if err != nil {
+			return err
+		}
+		if actual != f {
+			continue
+		}
+		if isGo(f) && !render.HasHeader(b) {
+			problems = append(problems, fmt.Sprintf("%s, which %s wrote, is no longer generated, but it has lost its generated-code header, so it may hold edits; delete it or move it, then run genx again", f, prev.steps[f]))
+			continue
+		}
+		gone = append(gone, f)
 	}
-	problems, err := s.outputProblems(prev, outs)
+	more, err := s.outputProblems(prev, outs)
 	if err != nil {
 		return err
 	}
-	if len(problems) > 0 {
-		return fmt.Errorf("producer %s runs after %s: %s", p.Name, strings.Join(p.After, ", "), errors.New(strings.Join(problems, "\n")))
+	if problems = append(problems, more...); len(problems) > 0 {
+		return fmt.Errorf("before producer %s, which runs after %s:\n%s", p.Name, strings.Join(p.After, ", "), strings.Join(problems, "\n"))
+	}
+	if len(outs) == 0 && len(gone) == 0 {
+		return nil
+	}
+
+	if s.early == nil {
+		s.early = map[string]string{}
 	}
 	for _, o := range outs {
-		if old, err := s.root.ReadFile(filepath.FromSlash(o.path)); err == nil && bytes.Equal(old, o.data) {
+		s.early[o.path] = o.step
+	}
+	partial := lock{exists: true, steps: map[string]string{}}
+	for k, v := range prev.steps {
+		partial.steps[k] = v
+	}
+	for _, f := range gone {
+		delete(partial.steps, f)
+	}
+	for k, v := range s.early {
+		partial.steps[k] = v
+	}
+	data := partial.encode()
+	if old, err := s.root.ReadFile(LockFile); err != nil || !bytes.Equal(old, data) {
+		if err := s.writeFile(LockFile, data); err != nil {
+			return fmt.Errorf("writing %s: %w", LockFile, err)
+		}
+	}
+	for _, f := range gone {
+		if err := s.root.Remove(filepath.FromSlash(f)); err != nil {
+			return fmt.Errorf("deleting %s, which %s wrote: %w", f, prev.steps[f], err)
+		}
+		fmt.Fprintf(s.opts.Stdout, "deleted %s\n", f)
+	}
+	for _, o := range outs {
+		if actual, old, err := s.onDisk(o.path); err == nil && actual == o.path && bytes.Equal(old, o.data) {
 			continue
 		}
 		if err := s.writeFile(o.path, o.data); err != nil {
 			return fmt.Errorf("%s: writing %s: %w", o.step, o.path, err)
 		}
 		fmt.Fprintf(s.opts.Stdout, "wrote %s\n", o.path)
-	}
-	partial := lock{exists: true, steps: map[string]string{}}
-	for k, v := range prev.steps {
-		partial.steps[k] = v
-	}
-	for _, o := range outs {
-		partial.steps[o.path] = o.step
-	}
-	data := partial.encode()
-	if old, err := s.root.ReadFile(LockFile); err == nil && bytes.Equal(old, data) {
-		return nil
-	}
-	if err := s.writeFile(LockFile, data); err != nil {
-		return fmt.Errorf("writing %s: %w", LockFile, err)
 	}
 	return nil
 }
