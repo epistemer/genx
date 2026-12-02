@@ -56,25 +56,13 @@ func (s *state) write(prev lock) error {
 // fails, naming every file, when an output would replace a file genx didn't
 // write, or a file genx wrote has lost its generated-code header.
 func (s *state) preflight(prev lock) ([]string, error) {
-	var problems []string
+	problems, err := s.outputProblems(prev, s.outputs)
+	if err != nil {
+		return nil, err
+	}
 	produced := map[string]bool{}
 	for _, o := range s.outputs {
 		produced[o.path] = true
-		actual, b, err := s.onDisk(o.path)
-		if err != nil {
-			return nil, fmt.Errorf("%s: writing %s: %w", o.step, o.path, err)
-		}
-		switch {
-		case actual == "":
-			// Nothing there to replace.
-		case bytes.Equal(b, o.data) && actual == o.path:
-			// What genx would write is there already, say after a run
-			// stopped before it wrote the lock.
-		case !prev.has(actual):
-			problems = append(problems, fmt.Sprintf("%s: %s exists and isn't in %s, so genx didn't write it; move it away, then run genx again", o.step, actual, LockFile))
-		case isGo(o.path) && !render.HasHeader(b):
-			problems = append(problems, fmt.Sprintf("%s: %s has lost its generated-code header, so it may hold edits; restore the header or delete the file, then run genx again", o.step, actual))
-		}
 	}
 	var leftovers []string
 	for _, p := range prev.sorted() {
@@ -100,6 +88,31 @@ func (s *state) preflight(prev lock) ([]string, error) {
 		return nil, errors.New(strings.Join(problems, "\n"))
 	}
 	return leftovers, nil
+}
+
+// outputProblems checks the rules of interface.md §7-8 for outs against the
+// disk: an output may not replace a file genx didn't write, or a file genx
+// wrote that has lost its generated-code header.
+func (s *state) outputProblems(prev lock, outs []output) ([]string, error) {
+	var problems []string
+	for _, o := range outs {
+		actual, b, err := s.onDisk(o.path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: writing %s: %w", o.step, o.path, err)
+		}
+		switch {
+		case actual == "":
+			// Nothing there to replace.
+		case bytes.Equal(b, o.data) && actual == o.path:
+			// What genx would write is there already, say after a run
+			// stopped before it wrote the lock.
+		case !prev.has(actual):
+			problems = append(problems, fmt.Sprintf("%s: %s exists and isn't in %s, so genx didn't write it; move it away, then run genx again", o.step, actual, LockFile))
+		case isGo(o.path) && !render.HasHeader(b):
+			problems = append(problems, fmt.Sprintf("%s: %s has lost its generated-code header, so it may hold edits; restore the header or delete the file, then run genx again", o.step, actual))
+		}
+	}
+	return problems, nil
 }
 
 // onDisk finds the file at p as its directory lists it, compared without

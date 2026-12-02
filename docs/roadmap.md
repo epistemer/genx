@@ -330,6 +330,9 @@ between M11.1 and M11.2.
    `genx.yaml`. Dropped on 2026-11-24 and back in the backlog: no current
    user.
 
+10. ~~**A producer runs after named generators**~~ (Confab's F33, half 1):
+    done in v0.3.0, amendment A5 (ADR 0009).
+
 **Parking lot:** a watch mode; formatting for output that isn't Go; editor
 schemas for the manifest and metafile.
 

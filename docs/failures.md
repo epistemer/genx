@@ -85,6 +85,9 @@ as `params.<name>` and naming the metafile instead of the package.
 | Steps that need each other's domains | `these steps need each other's domains: producer a (needs b/v1, written by producer b)` | [plan](../internal/e2e/testdata/script/plan.txtar) |
 | A domain nothing writes | `needs labels/v1, which no step writes; add what writes it to genx.yaml, or remove what needs it` | [plan](../internal/e2e/testdata/script/plan.txtar) |
 | First run only: a producer with `needs` writes a domain a step already read | `run genx again: the second run reads the domain from the file` | [plan](../internal/e2e/testdata/script/plan.txtar) |
+| A producer's `after` names a generator `use` doesn't switch on | `producer copy: after "example.com/app/gen:nothing": no such generator is switched on in use` | [producer_after](../internal/e2e/testdata/script/producer_after.txtar) |
+| An `after` that makes steps wait for each other | `these steps wait for each other (a domain one needs, or an "after"): producer copy (runs after example.com/app/gen:later); ...` | [producer_after](../internal/e2e/testdata/script/producer_after.txtar) |
+| A malformed or repeated `after` | `"stamp" isn't a generator: want "<package>:<generator>"` / `is listed twice` | [producer_after](../internal/e2e/testdata/script/producer_after.txtar) |
 | A domain in another major version than a step needs | `says labels/v2; upgrade the module that writes it, or the one that reads it` | [producers](../internal/e2e/testdata/script/producers.txtar) |
 
 ## Producers

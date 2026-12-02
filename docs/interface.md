@@ -77,6 +77,7 @@ use:
 | `producers[].check` | no | A non-empty argv that writes nothing and exits non-zero when the producer's output is stale (§9) |
 | `producers[].timeout` | no | A positive Go duration. Default `10m` |
 | `producers[].needs` | no | Domains the producer reads; it runs after the steps that write them |
+| `producers[].after` | no | Generators, each `<package>:<generator>` as `genx list` and `genx.lock` name them, that run before the producer, which then finds their files on disk (A5) |
 | `producers[].emits` | yes | The domain files it writes, relative to the module root. A string, or `{path, domain}` for a foreign file, which doesn't name its domain itself |
 | `use` | no | A list of one-key maps: a Go **package import path** → the generators of that package's metafile to switch on, in order; or → `{generators, params}`, which also sets the metafile's parameters (A4) |
 
@@ -249,11 +250,19 @@ models/zz_enums.labels.json example.com/app/internal/gen:enum-labels
 | `genx help` | Usage | 0 |
 
 - Usage errors exit 2.
-- **Order.** A step that needs a domain runs after every step that writes it.
-  Among the steps ready to run, the one first in the manifest goes first:
-  producers in their order, then generators in `use` order. A domain that a
-  step needs and no step writes, a cycle, or two steps writing one file is
-  an error.
+- **Order.** A step that needs a domain runs after every step that writes it,
+  and a producer runs after every generator in its `after` (A5). Among the
+  steps ready to run, the one first in the manifest goes first: producers in
+  their order, then generators in `use` order. A domain that a step needs and
+  no step writes, a cycle (through domains, an `after`, or both), an `after`
+  that names a generator `use` doesn't switch on, or two steps writing one
+  file is an error.
+- **A producer with `after`** (A5) finds the files of the generators it names
+  on disk: genx writes them, under §7 and §8's rules, just before it runs the
+  producer, and writes the lock with them added to the previous lock's lines.
+  Nothing else is written early, and leftovers are deleted at the end of the
+  run as before. `genx check` runs the steps in the same order and writes
+  nothing, so a producer's `check` sees the files as they are on disk.
 - **Producers** run with the environment genx has, less the variables
   `go generate` sets for its directive (A2), in their `dir`, with their
   output prefixed by `<name>: `. After `run`, and under `check`, each
@@ -413,3 +422,37 @@ What the design left open, decided by Claude (each can be overturned):
   path it makes.
 - `genx list` writes each value as one line of JSON, keys sorted:
   `param   dir = "db"`, then ` (default)` for a default.
+
+### A5. A producer runs after named generators (2026-12-02, decided by epistemer)
+
+Confab's F33: a producer can never depend on a generator's output. Producers
+read no domain, so they ran first, and a producer that type-checks a package
+(cfgx's, `handlers gen`) failed while that package held a generator's stale
+output, until someone fixed the file by hand. epistemer chose, on
+2026-12-02 (neozp decision D13), a manifest key on the producer:
+
+1. **`after: [<package>:<generator>]`** on a producer, in the form `genx list`
+   and `genx.lock` use. It is optional. A repeat, or a value that isn't that
+   form, is an error with file and line.
+2. **Each name must be a generator `use` switches on.** Otherwise the run
+   stops before any step, naming the producer and the reference. A producer
+   can't name another producer: a producer that needs another's file
+   already has `needs`.
+3. **Ordering** is one more edge in §9's Order: the producer waits for every
+   generator it names. A cycle, through domains or `after`, is the error it
+   was.
+4. **The files are on disk when the producer starts.** Before running a
+   producer with `after`, genx writes the named generators' outputs (the rules
+   of §7–8 apply to them, in one preflight) and writes the lock as the
+   previous lock's lines plus those files. If the producer then fails, the
+   lock already lists what genx wrote, so the next run can write it again.
+5. **`genx check`** orders the steps the same way and writes nothing: the
+   producer's `check` command runs after the generators have rendered in
+   memory, and sees the disk as it is. A stale generator output shows up
+   as stale, as before.
+
+What the design left open, decided by Claude (each can be overturned):
+
+- Leftovers are still deleted at the end, so a file a generator no longer
+  writes can still be on disk when the producer runs. The next run is clean.
+- A producer's `check` is not given the generators' in-memory output.

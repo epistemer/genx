@@ -44,6 +44,9 @@ func List(ctx context.Context, opts Options) error {
 			if len(p.Needs) > 0 {
 				fmt.Fprintf(w, "   needs   %s\n", joinDomains(p.Needs))
 			}
+			if len(p.After) > 0 {
+				fmt.Fprintf(w, "   after   %s\n", strings.Join(p.After, ", "))
+			}
 			for _, e := range p.Emits {
 				d, ok := s.peekDomain(e)
 				switch {

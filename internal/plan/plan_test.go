@@ -632,3 +632,80 @@ func TestMismatchErrorType(t *testing.T) {
 		t.Fatalf("mm.Error() = %q, want %q", mm.Error(), want)
 	}
 }
+
+func TestAfterOrdersWithoutDomains(t *testing.T) {
+	// The producer comes first in the manifest, but runs after the generator
+	// it names, though they share no domain (amendment A5).
+	steps := []plan.Step{
+		{Name: "producer p", Known: true, After: []string{"pkg:g"}},
+		{Name: "pkg:g", Needs: []domain.Domain{d("x", 1)}, Known: true},
+		{Name: "producer x", Known: true, Writes: []domain.Domain{d("x", 1)}},
+	}
+	order, err := plan.Order(steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{2, 1, 0}; !reflect.DeepEqual(order, want) {
+		t.Errorf("order = %v, want %v", order, want)
+	}
+}
+
+func TestAfterDoesNotHoldBackOtherSteps(t *testing.T) {
+	// A producer whose writes are unknown but that waits for a step must
+	// not make that step wait for it: that would be a deadlock.
+	steps := []plan.Step{
+		{Name: "producer p", After: []string{"pkg:g"}},
+		{Name: "pkg:g", Needs: []domain.Domain{d("x", 1)}, Known: true},
+		{Name: "producer x", Known: true, Writes: []domain.Domain{d("x", 1)}},
+	}
+	order, err := plan.Order(steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{2, 1, 0}; !reflect.DeepEqual(order, want) {
+		t.Errorf("order = %v, want %v", order, want)
+	}
+}
+
+func TestAfterErrors(t *testing.T) {
+	tests := []struct {
+		name    string
+		steps   []plan.Step
+		wantErr string
+	}{
+		{
+			name:    "unknown step",
+			steps:   []plan.Step{{Name: "producer p", After: []string{"pkg:g"}}},
+			wantErr: "producer p runs after pkg:g, which isn't a step",
+		},
+		{
+			name:    "itself",
+			steps:   []plan.Step{{Name: "producer p", After: []string{"producer p"}}},
+			wantErr: "producer p runs after itself",
+		},
+		{
+			name: "a cycle through a domain",
+			steps: []plan.Step{
+				{Name: "producer p", Known: true, After: []string{"pkg:g"}, Writes: []domain.Domain{d("x", 1)}},
+				{Name: "pkg:g", Needs: []domain.Domain{d("x", 1)}, Known: true},
+			},
+			wantErr: `these steps wait for each other (a domain one needs, or an "after"): producer p (runs after pkg:g); pkg:g (needs x/v1, written by producer p)`,
+		},
+		{
+			name: "a cycle of afters",
+			steps: []plan.Step{
+				{Name: "a", Known: true, After: []string{"b"}},
+				{Name: "b", Known: true, After: []string{"a"}},
+			},
+			wantErr: `these steps wait for each other (a domain one needs, or an "after"): a (runs after b); b (runs after a)`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := plan.Order(tc.steps)
+			if err == nil || err.Error() != tc.wantErr {
+				t.Errorf("error = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}

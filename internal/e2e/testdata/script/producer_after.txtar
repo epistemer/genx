@@ -1,0 +1,170 @@
+# Amendment A5: a producer with "after" runs after the generators it names, and
+# finds what they wrote on disk.
+
+# Without "after" a producer runs first and its input isn't there yet.
+cp manifests/without.yaml genx.yaml
+! exec genx
+stderr 'no such file'
+! exists zz_stamp.stamp.json
+
+# With it, the generator's file is written before the producer runs.
+cp manifests/after.yaml genx.yaml
+exec genx
+stdout 'wrote zz_stamp.stamp.json'
+exists out/zz_copy.stamp.json
+grep '"n": 1' out/zz_copy.stamp.json
+grep '^zz_stamp.stamp.json example.com/app/gen:stamp$' genx.lock
+
+# The run is stable, and check passes.
+exec genx
+! stdout '^wrote '
+exec genx check
+
+# genx list shows the order and the dependency.
+exec genx list
+stdout '^2\. example.com/app/gen:stamp$'
+stdout '^3\. producer copy$'
+stdout '^   after   example.com/app/gen:stamp$'
+
+# A producer that fails after the flush leaves the generator's file in the
+# lock, so the next run can write it again.
+rm zz_stamp.stamp.json out/zz_copy.stamp.json zz_seed.seed.json genx.lock
+cp manifests/failing.yaml genx.yaml
+! exec genx
+stderr 'boom'
+exists zz_stamp.stamp.json
+grep '^zz_stamp.stamp.json example.com/app/gen:stamp$' genx.lock
+cp manifests/after.yaml genx.yaml
+exec genx
+exists out/zz_copy.stamp.json
+
+# check orders the same way, and the producer's check runs after.
+exec genx check
+
+# An unknown generator, a bad reference, a repeat.
+cp manifests/unknown.yaml genx.yaml
+! exec genx
+cmp stderr want/unknown.txt
+cp manifests/badref.yaml genx.yaml
+! exec genx
+stderr 'genx.yaml:9: producers.1..after.0.'
+stderr 'isn.t a generator'
+cp manifests/repeat.yaml genx.yaml
+! exec genx
+stderr 'is listed twice'
+
+# A generator that needs a domain the producer writes can't run before it.
+cp manifests/cycle.yaml genx.yaml
+! exec genx
+cmp stderr want/cycle.txt
+
+-- gen/gen.go --
+package gen
+-- gen/genx.meta.yaml --
+version: 1
+generators:
+  stamp:
+    doc: writes a stamp
+    needs: [seed/v1]
+    emits: stamp/v1
+    units: '{domain: "stamp/v1", n: 1}'
+    out: '"zz_stamp.stamp.json"'
+  later:
+    doc: reads the copy
+    needs: [copy/v1]
+    emits: later/v1
+    units: '{domain: "later/v1"}'
+    out: '"zz_later.later.json"'
+-- out/.keep --
+-- data/seed.json --
+{"domain": "seed/v1"}
+-- manifests/without.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: copy
+    run: [produce, zz_stamp.stamp.json, out/zz_copy.stamp.json]
+    emits: [out/zz_copy.stamp.json]
+use:
+  - example.com/app/gen: [stamp]
+-- manifests/after.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: copy
+    run: [produce, zz_stamp.stamp.json, out/zz_copy.stamp.json]
+    after: [example.com/app/gen:stamp]
+    emits: [out/zz_copy.stamp.json]
+use:
+  - example.com/app/gen: [stamp]
+-- manifests/failing.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: copy
+    run: [fail, boom]
+    after: [example.com/app/gen:stamp]
+    emits: [out/zz_copy.stamp.json]
+use:
+  - example.com/app/gen: [stamp]
+-- manifests/unknown.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: copy
+    run: [produce, zz_stamp.stamp.json, out/zz_copy.stamp.json]
+    after: [example.com/app/gen:nothing]
+    emits: [out/zz_copy.stamp.json]
+use:
+  - example.com/app/gen: [stamp]
+-- manifests/badref.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: copy
+    run: [produce, zz_stamp.stamp.json, out/zz_copy.stamp.json]
+    after:
+      - stamp
+    emits: [out/zz_copy.stamp.json]
+use:
+  - example.com/app/gen: [stamp]
+-- manifests/repeat.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: copy
+    run: [produce, zz_stamp.stamp.json, out/zz_copy.stamp.json]
+    after: [example.com/app/gen:stamp, example.com/app/gen:stamp]
+    emits: [out/zz_copy.stamp.json]
+use:
+  - example.com/app/gen: [stamp]
+-- manifests/cycle.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: copy
+    run: [produce, zz_stamp.stamp.json, out/zz_copy.json]
+    after: [example.com/app/gen:later]
+    emits:
+      - path: out/zz_copy.json
+        domain: copy/v1
+use:
+  - example.com/app/gen: [later]
+-- want/unknown.txt --
+genx: producer copy: after "example.com/app/gen:nothing": no such generator is switched on in use (genx list shows the steps, and the generators the module graph offers)
+-- want/cycle.txt --
+genx: these steps wait for each other (a domain one needs, or an "after"): producer copy (runs after example.com/app/gen:later); example.com/app/gen:later (needs copy/v1, written by producer copy)
