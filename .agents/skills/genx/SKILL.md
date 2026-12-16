@@ -17,6 +17,8 @@ producer and generator. Guides: `docs/guides/producer.md` and
 `examples/labels`. Every failure and its message: `docs/failures.md`. A
 step-by-step quickstart for an app on cfgx and i18n: the README.
 
+Release tags this skill is written for: `v0.3.0`.
+
 ## The model
 
 - **Producers** are programs (cfgx, sqlc, your own command) that write
