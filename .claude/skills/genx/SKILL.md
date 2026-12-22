@@ -22,7 +22,8 @@ Release tags this skill is written for: `v0.3.0`.
 ## The model
 
 - **Producers** are programs (cfgx, sqlc, your own command) that write
-  **domain files**: JSON in a named, versioned shape such as `labels/v1`.
+  **domain files**: one JSON or YAML value (`.yaml`/`.yml`) in a named,
+  versioned shape such as `labels/v1`.
 - **Trivial generators** are data shipped in a Go package: a jq query and a
   Go template that turn domain files into code. No Go of theirs runs.
 - The app's **manifest**, `genx.yaml`, is the only file that names both.
@@ -55,7 +56,7 @@ producers:
 use:
   - github.com/epistemer/i18n: [labels]           # a package import path
   - github.com/epistemer/models:                  # the map form sets parameters (A4)
-      generators: [labels]
+      generators: [views, labels]                 # every generator in an after is on here
       params: {dir: internal/db, table_prefix: app_}
 ```
 
@@ -105,7 +106,8 @@ generators:
   declared. Templates don't see it: copy what they need into the unit.
   Names match `[a-z][a-z0-9_]*`; a null default accepts any type.
 - Instead of `template`, `emits: labels/v1` makes each unit a domain file
-  that genx encodes as JSON (keys sorted); later generators read it. That is
+  that genx encodes as JSON (keys sorted); each unit carries the top-level
+  `"domain": "labels/v1"` itself, which genx checks; later generators read it. That is
   how a foreign file becomes a domain.
 - `out`: relative, slash-separated, cleaned; elements only
   `A-Z a-z 0-9 . _ -`; no dot-directories; base name starts with `zz_`.
@@ -121,8 +123,10 @@ generators:
 
 ## Domain files and labels/v1
 
-- Top-level `"domain": "name/vN"`; committed; named
-  `zz_<package>.<domain name>.json`. Within a major, fields are only added.
+- Top-level `"domain": "name/vN"`; committed; a neozp producer names them
+  `zz_<name>.<domain name>.json` (`zz_settings.labels.json`). A foreign
+  file named in the manifest keeps its tool's name and needs no `domain`
+  field. Within a major, fields are only added.
 - `labels/v1`: `{domain, producer, package: {name, dir}, labels: [{key,
   text, path?, var?}]}`. `var` and `package.name` are Go identifiers; `var`
   and `path` unique per file; `dir` is `.` for the root package. A renderer
@@ -176,16 +180,18 @@ stale. In an app with templ, put the two directives in this order:
 
 and run `templ generate` before `genx check` in CI.
 
-**Order and removal** (Confab's F33). Producers read no domain, so they run
-before the generators, unless the producer says `after: [<package>:<generator>]`
+**Order and removal** (Confab's F33). A producer runs after the steps that
+write the domains in its `needs`; one with no `needs` runs before the
+generators, unless it says `after: [<package>:<generator>]`
 (A5, v0.3.0): then genx writes those generators' files first and the producer
 type-checks a fresh package. Use it for a producer that type-checks packages
 holding generated files (cfgx's, `handlers gen`). Without it (or on v0.2.x),
-fix or delete the stale file by hand and run genx again. Taking a program out of
-`genx.yaml` makes its generated files leftovers and genx deletes them; once
+fix or delete the stale file by hand and run genx again. Taking a generator out of
+`use` makes its files leftovers and genx deletes them; once
 you restore them from version control they aren't in the lock, and genx
-refuses to overwrite them. Put the program back, move the files away and
-run genx, or restore `genx.lock` with them.
+refuses to overwrite them. Put the generator back, move the files away and
+run genx, or restore `genx.lock` with them. `genx.lock` lists generators'
+files only: a producer's own files are its to clean up.
 
 ## Tests
 
@@ -235,7 +241,10 @@ brief.
 
 This file lives in genx's repository at `.claude/skills/genx/SKILL.md`
 (https://github.com/epistemer/genx), with an identical copy for agy at
-`.agents/skills/genx/SKILL.md`. When the public API changes, update this file
-in the same pull request, bump the "Written for" line, and copy it over the
-`.agents` copy; CI fails when the copies differ. Apps vendor
+`.agents/skills/genx/SKILL.md`. When the exported API changes, update this file
+in the same pull request and copy it over the `.agents` copy. When you
+prepare a release, bump the "Written for" line and add the new tag to the
+line "Release tags this skill is written for:". CI (neozp's
+`tools/agents/check`) fails when the copies differ, when the API changed but
+this file didn't, and when a release or a pushed tag isn't on that line. Apps vendor
 it with neozp's `tools/skills/sync`.
