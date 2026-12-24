@@ -90,10 +90,15 @@ func (s *state) execute(m *manifest.Manifest, gens []generator) error {
 		case check:
 			// What the producer's check sees is the disk: say first which
 			// of its generators' outputs are stale, as that may be why it fails.
+			// What a generator writes twice is compared once, at the end.
 			s.compareAfter(m.Producers[i])
 			wrote, err = s.checkProducer(m.Producers[i])
 		default:
-			if err = s.flushAfter(prev, m.Producers[i]); err == nil {
+			var twice []output
+			if twice, err = s.renderEarly(gens, steps[i].Early); err != nil {
+				return err
+			}
+			if err = s.flushAfter(prev, m.Producers[i], steps[i].Early, twice); err == nil {
 				wrote, err = s.produce(m.Producers[i])
 			}
 		}
@@ -301,7 +306,7 @@ func (s *state) steps(producers []manifest.Producer, gens []generator) []plan.St
 	for _, g := range gens {
 		steps = append(steps, plan.Step{Name: g.step, Needs: g.needs, Writes: g.writes(), Known: true})
 	}
-	return steps
+	return plan.Loosen(steps)
 }
 
 // peekDomain reads the domain of a declared file before its producer runs:

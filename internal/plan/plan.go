@@ -13,7 +13,11 @@ type Step struct {
 	Needs []domain.Domain
 	// After names steps that must have run before this one, whatever they
 	// write (a producer's "after" key, interface amendment A5).
-	After  []string
+	After []string
+	// Early names those of After that run twice, for the caller (Loosen):
+	// once before this step, over what is written by then, and once in their
+	// own place. The plan doesn't make the step wait for them.
+	Early  []string
 	Writes []domain.Domain // what the step is known, or guessed, to write
 	Known  bool            // false: a producer whose writes are learned when it has run
 	// Peeked marks Writes as a guess: a producer's domains read from files
@@ -32,6 +36,135 @@ type Plan struct {
 	// nothing is ready without it, so two such producers waiting for
 	// different generators can't hold those generators back from each other.
 	relaxed bool
+}
+
+// Loosen takes out of steps each "after" that could never hold, where the
+// named step can do part of its work before: it reads a domain that this step
+// writes, itself or through others, and that at least one other step writes
+// which doesn't wait for this one. The name moves from After to Early, and the
+// step waits for those other writers in its place (interface amendment A6).
+//
+// So an app's settings can run after the generator that writes a Go file for
+// every labels file, the settings' own among them. Where nothing else writes a
+// domain that the named step reads, it would have nothing to do before, and the
+// "after" stays the cycle that Next reports.
+func Loosen(steps []Step) []Step {
+	out := make([]Step, len(steps))
+	copy(out, steps)
+	// The graph as the manifest has it: what is loosened for one step doesn't
+	// change what another waits for, so no edge added here can close a cycle.
+	g := &Plan{steps: steps, finished: make([]bool, len(steps))}
+	for i, s := range steps {
+		var after, early []string
+		waits := map[string]bool{}
+		for _, a := range s.After {
+			w := g.named(a)
+			if w < 0 || w == i || !g.waitsForAll(w, i) {
+				after = append(after, a)
+				continue
+			}
+			before, ok := g.writersBefore(w, i)
+			if !ok {
+				after = append(after, a)
+				continue
+			}
+			early = append(early, a)
+			for _, b := range before {
+				waits[steps[b].Name] = true
+			}
+		}
+		if len(early) == 0 {
+			continue
+		}
+		for _, x := range steps { // in the manifest's order
+			if waits[x.Name] && !contains(after, x.Name) {
+				after = append(after, x.Name)
+			}
+		}
+		out[i].After, out[i].Early = after, early
+	}
+	return out
+}
+
+// named returns the index of the step called name, or -1.
+func (p *Plan) named(name string) int {
+	for i, s := range p.steps {
+		if s.Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// writersBefore returns the steps that write what step w needs and don't wait
+// for step i. ok is false when one of w's domains has no such writer.
+func (p *Plan) writersBefore(w, i int) (before []int, ok bool) {
+	for _, d := range p.steps[w].Needs {
+		found := false
+		for x := range p.steps {
+			if x == i || x == w || !p.steps[x].Known || !writes(p.steps[x], d) || p.waitsForAll(x, i) {
+				continue
+			}
+			found = true
+			before = append(before, x)
+		}
+		if !found {
+			return nil, false
+		}
+	}
+	return before, len(before) > 0
+}
+
+// waitsForAll reports whether from waits for goal, directly or through others:
+// an "after", or any writer of a domain that it needs. reaches follows one
+// writer of each domain, which is enough to order the steps left.
+func (p *Plan) waitsForAll(from, goal int) bool {
+	seen := make([]bool, len(p.steps))
+	stack := []int{from}
+	for len(stack) > 0 {
+		x := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for y := range p.steps {
+			if y == x || seen[y] || !(contains(p.steps[x].After, p.steps[y].Name) || p.writesFor(y, x)) {
+				continue
+			}
+			if y == goal {
+				return true
+			}
+			seen[y] = true
+			stack = append(stack, y)
+		}
+	}
+	return false
+}
+
+// writesFor reports whether y writes a domain that x needs.
+func (p *Plan) writesFor(y, x int) bool {
+	for _, d := range p.steps[x].Needs {
+		if writes(p.steps[y], d) {
+			return true
+		}
+	}
+	return false
+}
+
+// writes reports whether s writes d's name, in any major version.
+func writes(s Step, d domain.Domain) bool {
+	for _, x := range s.Writes {
+		if x.Name == d.Name {
+			return true
+		}
+	}
+	return false
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 // New checks what can be checked up front and returns a plan.

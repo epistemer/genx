@@ -47,6 +47,9 @@ func List(ctx context.Context, opts Options) error {
 			if len(p.After) > 0 {
 				fmt.Fprintf(w, "   after   %s\n", strings.Join(p.After, ", "))
 			}
+			if len(steps[i].Early) > 0 {
+				fmt.Fprintf(w, "   twice   %s: before this step, and again in its own place\n", strings.Join(steps[i].Early, ", "))
+			}
 			for _, e := range p.Emits {
 				d, ok := s.peekDomain(e)
 				switch {

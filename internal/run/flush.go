@@ -20,8 +20,13 @@ import (
 // outputs whose bytes changed. The lock goes first, so a run that stops
 // anywhere leaves no file genx would refuse to overwrite. Other leftovers are
 // deleted at the end of the run, as before.
-func (s *state) flushAfter(prev lock, p manifest.Producer) error {
-	var outs []output
+//
+// early names the generators that run again after the producer (A6), and twice
+// are their outputs for now. They are written like the others, and nothing of those generators is
+// deleted yet: a file missing here may come with the domain files still to be
+// written.
+func (s *state) flushAfter(prev lock, p manifest.Producer, early []string, twice []output) error {
+	outs := slices.Clone(twice)
 	produced := map[string]bool{}
 	for _, o := range s.outputs {
 		produced[o.path] = true
@@ -34,7 +39,7 @@ func (s *state) flushAfter(prev lock, p manifest.Producer) error {
 	var gone []string
 	var problems []string
 	for _, f := range prev.sorted() {
-		if produced[f] || !slices.Contains(p.After, prev.steps[f]) {
+		if produced[f] || slices.Contains(early, prev.steps[f]) || !slices.Contains(p.After, prev.steps[f]) {
 			continue
 		}
 		actual, b, err := s.onDisk(f)
@@ -97,6 +102,11 @@ func (s *state) flushAfter(prev lock, p manifest.Producer) error {
 			return fmt.Errorf("%s: writing %s: %w", o.step, o.path, err)
 		}
 		fmt.Fprintf(s.opts.Stdout, "wrote %s\n", o.path)
+	}
+	// These may read otherwise at the end of the run, or not be written then:
+	// they are genx's own to replace or delete, as the lock on disk says.
+	for _, o := range twice {
+		prev.steps[o.path] = o.step
 	}
 	return nil
 }
