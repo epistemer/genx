@@ -180,8 +180,8 @@ thrown away once its ADR is merged.
 |---|----|------|------|-----------|
 | ☑ | M1.1 | **S1: finding metafiles.** From an app, find another module's directory in module mode, with a `replace`, under `go.work`, with `-mod=vendor`, and from inside `go generate`. Try two placements: files in the module's root package directory, and files in a folder with no Go code. Also: a module required only as a `tool`, a module required but with no package imported yet (the app's first run), and lookups with the network off (`GOPROXY=off`). Time the lookup cold and warm | M | ADR with the timings, the placement rule, and what an app that vendors does. **Kill criterion:** if no placement works under vendoring without the network, the driver copies switched-on metafiles into the app with a `genx vendor` command, and the ADR says so |
 | ☑ | M1.2 | **S2: gojq.** Run the query from i18n ADR 0003 and the `pascal` test on gojq. Compare with jq 1.7. Check that a query's `error` message comes through; that a query calling the clock, the environment or `input` can be refused by walking the parsed query; that `group_by` keeps the input order inside a group, which the order of merged labels depends on; time and memory on a 2 MB input; integers above 2^53 (decoding with `UseNumber`); the order of object keys, including `to_entries`, `keys_unsorted` and `.[]`, over 100 runs; that `$ENV`, `env`, `input`, `inputs`, `debug`, `stderr`, `import` and `include` are all refused, with gojq's environment and module loaders left unset; that a runaway query stops at a timeout through `RunWithContext` | M | ADR with the results and the list of refused functions. **Kill criterion:** if a query can't be made deterministic, can't be stopped, loses integer precision, or 2 MB takes more than 2 s or 500 MB, fall back to templates over the raw domain with a few functions (group, sort, unique), and re-plan M3 |
-| ☑ | M1.3 | **S3: the labels pilot by hand.** Write the manifest and the metafile for cfgx's zp example in the draft format above, and run them with a throwaway driver of about 200 lines: labels file → i18n's generator → `zz_settings_i18n.go` | M | Same declarations as cfgx's file. Every field the drafts needed is in ADR 0001 §5, or the ADR is amended |
-| ☑ | M1.4 | **S4: a foreign file.** In zp, get sqlc's request as JSON (its `json` output, or zp's own `gen/main` plugin, which writes the same file), name it as a domain in the manifest, and write `models/enums.go` and the enums' labels with trivial generators only | M | The enums file has the declarations of today's and zp builds with it. The ADR lists what naming done in a query couldn't match. **Kill criterion:** if the names can't be matched without sqlc's own rules, a foreign file needs a producer program, and the interface says so |
+| ☑ | M1.3 | **S3: the labels pilot by hand.** Write the manifest and the metafile for cfgx's backend example in the draft format above, and run them with a throwaway driver of about 200 lines: labels file → i18n's generator → `zz_settings_i18n.go` | M | Same declarations as cfgx's file. Every field the drafts needed is in ADR 0001 §5, or the ADR is amended |
+| ☑ | M1.4 | **S4: a foreign file.** In a large app, get sqlc's request as JSON (its `json` output, or a plugin that writes the same file), name it as a domain in the manifest, and write `models/enums.go` and the enums' labels with trivial generators only | M | The enums file has the declarations of today's and the app builds with it. The ADR lists what naming done in a query couldn't match. **Kill criterion:** if the names can't be matched without sqlc's own rules, a foreign file needs a producer program, and the interface says so |
 | ☑ | M1.5 | **S5: `check` for producers.** Try `cfgx gen -check`, `sqlc diff`, and one producer with no check mode of its own. Decide what the driver does for that last kind: run it in a temporary copy of the module and compare; or refuse. `check` never writes to the real tree, even for a moment | S | ADR |
 | ☑ | M1.6 | **Freeze the interface.** `docs/interface.md`: the manifest, the metafile, domain files, `labels/v1` with a JSON Schema, the commands and their exit codes, who writes the generated-code header, and the file names. Also: the lock file's format, the rules for an output path, how genx finds the module root, what an empty render means, and how a non-Go output is recognized as generated | M | Locked by epistemer. cfgx M11.1 and i18n M6.1 can start |
 
@@ -272,7 +272,7 @@ labels file's Go comes out as before.
 |---|----|------|------|-----------|
 | ☑ | M8.1 | Tag `v0.1.0-rc.1` (cut as `v0.1.0-rc.2`: rc.1 couldn't be fetched) | S | `go get` resolves it through the module proxy |
 | ☑ | M8.2 | In i18n: M6.1 and M6.2 against the release candidate | – | i18n's CI is green |
-| ☑ | M8.3 | In cfgx: M11.2. `examples/zp` generates through the driver | – | The same declarations as before, compared in a test; cfgx's CI is green on three OSes |
+| ☑ | M8.3 | In cfgx: M11.2. `examples/backend` generates through the driver | – | The same declarations as before, compared in a test; cfgx's CI is green on three OSes |
 | ☑ | M8.4 | A friction log from M8.2 and M8.3. Each entry becomes an amendment or a backlog item | M | Merged |
 
 ---
@@ -282,7 +282,7 @@ labels file's Go comes out as before.
 | ✓ | ID | Item | Size | Done when |
 |---|----|------|------|-----------|
 | ✓ | M9.1 | Every failure path has an e2e script, and each message says what to do next | M | A checklist of failures, each linked to its script: [failures.md](failures.md) |
-| ✓ | M9.2 | Timings: a cold and a warm run for cfgx's zp example, and one generator over zp's sqlc request | S | The numbers are in the README as measured |
+| ✓ | M9.2 | Timings: a cold and a warm run for cfgx's backend example, and one generator over a large app's sqlc request | S | The numbers are in the README as measured |
 | ✓ | M9.3 | Review of `genxtest` and of both file formats against the interface | S | Checklist merged: [review 0009](reviews/0009-gemini-m9.3-review.md) |
 | ✓ | M9.4 | README quickstart: add the driver to an app that uses cfgx and i18n | M | A newcomer can follow it with no other help |
 | ✓ | M9.5 | CHANGELOG, then tag `v0.1.0` | S | Tag pushed; i18n `v0.2.0` and cfgx `v0.2.0` follow |
@@ -296,7 +296,7 @@ labels file's Go comes out as before.
 | 1 | M0, M1: spikes, then the freeze | – | – |
 | 2 | M2–M7 | M11.1: `App.Labels()` and the labels file | – |
 | 3 | M8.1: release candidate | – | M6.1, M6.2: the generator and its checks |
-| 4 | M8.4: friction log | M11.2: `examples/zp` through the driver | M6.3: `examples/basic` through the driver |
+| 4 | M8.4: friction log | M11.2: `examples/backend` through the driver | M6.3: `examples/basic` through the driver |
 | 5 | M9: `v0.1.0` | M11.3: `v0.2.0` | M6.4: `v0.2.0` |
 
 Each package's example needs the other package. Pseudo-versions break the
@@ -307,11 +307,10 @@ between M11.1 and M11.2.
 ## After v0.1.0 (ordered backlog)
 
 1. ~~**neozp's models package on sqlc**~~: done. models `v0.1.0`
-   (2026-11-14) runs on genx `v0.2.0`'s parameters (A4); its spike and
-   its zp check matched all 995 of zp's keys. models' `v1.0.0` follows
-   neozp decision D2 (2026-11-24): it waits until Confab uses its whole
-   surface with no open bug or contradiction finding against it. (It no
-   longer waits for zp's move.)
+   (2026-11-14) runs on genx `v0.2.0`'s parameters (A4); its spike
+   matched every key of a large app. models' `v1.0.0` follows neozp
+   decision D2 (2026-11-24): it waits until Confab uses its whole surface
+   with no open bug or contradiction finding against it.
 2. **Producer descriptions shipped by modules**, so the manifest names a
    producer and doesn't spell out its command.
 3. **A kit for writing producers in Go**: cfgx's schema loader and golden

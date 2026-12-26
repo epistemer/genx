@@ -44,8 +44,7 @@ taken for you, what's next, and what's waiting on you. The terms are in
   - **The v1 gate:** the roadmap's versions rule, backlog item 1 and the
     risks table now follow neozp decision D2: `v1.0.0` waits until Confab
     uses genx's whole surface with no open bug or contradiction finding. The
-    lines that waited for zp's move are gone from the roadmap (the older
-    entries below stay as they were written).
+    lines that waited for another app are gone from the roadmap.
   - **G1, `genx run <producer>`** (Confab's F32): dropped, back in the
     roadmap's backlog as item 9 with no current user.
 - **Next:** nothing planned until Confab finds something in genx.
@@ -107,8 +106,8 @@ taken for you, what's next, and what's waiting on you. The terms are in
   - **M9.2, M9.4, M9.5** ([PR #14](https://github.com/epistemer/genx/pull/14)):
     - the README's quickstart, which I followed step by step in a fresh
       `cfgx init` app;
-    - the timings: cfgx's zp example takes 2.8 s warm, 2.5 s of it cfgx;
-      zp's enums over its 5.4 MB sqlc request take 0.36 s;
+    - the timings: cfgx's backend example takes 2.8 s warm, 2.5 s of it cfgx;
+      the enums of a 5 MB sqlc request take 0.36 s;
     - the CHANGELOG.
   - **`v0.1.0`** is tagged and resolves through the module proxy.
   - **The release order is complete:**
@@ -147,7 +146,7 @@ taken for you, what's next, and what's waiting on you. The terms are in
     proposed; it's interface amendment A1.
   - **M8.2** (in i18n): the `labels` generator and its checks (i18n PR #8),
     then `examples/basic` through genx (i18n PR #9).
-  - **M8.3** (in cfgx): `App.Labels()` (cfgx PR #42), then `examples/zp`
+  - **M8.3** (in cfgx): `App.Labels()` (cfgx PR #42), then `examples/backend`
     through genx and `App.I18n()` removed (cfgx PR #43). The file genx
     writes has the declarations cfgx's own did; a test keeps it so.
   - **M8.4**: [friction.md](friction.md), six entries. The one genx fix:
@@ -239,8 +238,8 @@ taken for you, what's next, and what's waiting on you. The terms are in
   - **M1.1–M1.5** ([PR #3](https://github.com/epistemer/genx/pull/3)): the
     five spikes, ADRs 0003–0007, and [ADR 0008](adr/0008-yaml.md). None hit
     its kill criterion. The labels pilot reproduced cfgx's 117 lines of
-    declarations through gojq; sqlc's JSON request reproduced zp's
-    `enums.go` (28 types, 112 values) with jq alone.
+    declarations through gojq; sqlc's JSON request reproduced a large
+    app's `enums.go` with jq alone.
   - **M1.6, draft:** [interface.md](interface.md) and
     `schema/labels.v1.json`, revised by review 0003.
 - **Reviewed:**

@@ -24,7 +24,7 @@ For a producer with no check mode:
 
 | Strategy | Cost | Problems |
 |----------|------|----------|
-| Run it in a temporary copy of the module | 2 ms for a small module; 530 ms to copy zp (322 MB), 220 ms filtered | `replace ../x` breaks, `go.work` is lost, absolute paths differ; filtering large files dropped binaries zp's sqlc plugins need |
+| Run it in a temporary copy of the module | 2 ms for a small module; 530 ms to copy a large one, 220 ms filtered | `replace ../x` breaks, `go.work` is lost, absolute paths differ; filtering large files dropped binaries that sqlc's plugins need |
 | Redirect its output | – | Neither cfgx nor sqlc can write Go elsewhere |
 | Trust it: check that each declared file exists, parses and names its domain; check every generator downstream | none | Can't see output that is stale because its input changed and nobody re-ran it |
 
