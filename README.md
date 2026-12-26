@@ -145,7 +145,7 @@ Measured on 2026-11-13 with genx `v0.1.0-rc.3`, Go 1.27.4 (installed as a
 snap) on Linux, a 4-thread Intel i5-5300U from 2015. Each figure is the
 median of five runs, in wall time.
 
-**cfgx's `examples/zp`**: 62 labels for its groups, settings and enum values, one producer (cfgx)
+**cfgx's `examples/backend`**: 62 labels for its groups, settings and enum values, one producer (cfgx)
 and one generator (i18n's `labels`).
 
 | Run | Time |
@@ -160,20 +160,19 @@ The producer takes the time: cfgx loads the schema package with the go
 command. genx's own share is about 0.3 s, most of it one `go list`. A cold
 run compiles genx, cfgx and their dependencies once.
 
-**zp's enums from its sqlc request**: the generator from spike S4 (ADR
-0006), as a trivial generator over zp's 5.4 MB `codegen_request.json`,
-which the manifest names as a foreign file. Its output is 931 lines,
-identical to the hand-written generator's.
+**Enums from sqlc's request**: the generator from spike S4 (ADR 0006), as a
+trivial generator over a large app's `codegen_request.json` of about 5 MB,
+which the manifest names as a foreign file.
 
 | Run | Time |
 |-----|------|
 | `genx`, nothing changed | 0.36 s |
 | `genx check` | 0.35 s |
 | `genx` with no generated file yet | 0.36 s |
-| The same with a second generator that emits a labels file (112 labels) | 0.36 s |
+| The same with a second generator that emits a labels file | 0.36 s |
 | `go list` on its own, for comparison | 0.17 s |
 
-Decoding the 5.4 MB request, the query, the template and gofmt take about
+Decoding the 5 MB request, the query, the template and gofmt take about
 0.2 s; the rest is starting the go command. Neither case asks for parallel
 steps or caching yet (roadmap backlog, item 8).
 
