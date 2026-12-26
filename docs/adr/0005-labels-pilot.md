@@ -10,14 +10,14 @@
 ## Context
 
 ADR 0001 drafts the manifest and the metafile. S3 runs them for real once:
-cfgx's zp example, through i18n's generator, with a throwaway driver, and
+cfgx's backend example, through i18n's generator, with a throwaway driver, and
 checks that the result is the file cfgx writes today.
 
 ## What was tried
 
 - **The producer.** cfgx M11.1 doesn't exist yet, so a 70-line program
   stood in for it: it reads the `zz_settings_i18n.go` that cfgx's
-  `App.I18n()` wrote for `examples/zp` (cfgx commit `5a1759c`) and writes
+  `App.I18n()` wrote for `examples/backend` and writes
   `internal/settings/zz_settings.labels.json` in `labels/v1`. 62 labels, 48
   with a variable, in the file's order. The manifest runs it as a producer,
   so the driver really executes a process and reads what it declared.

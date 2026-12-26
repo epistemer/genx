@@ -16,11 +16,11 @@ M1.6), that document becomes the reference for the file formats sketched here.
 
 ## Context
 
-zp generates code with the programs under `gen/`, run in a hand-written order
-from `generate.go`. Four of them (enum, meta, error, routes) declare i18n keys,
-each from its own template.
+An app that generates most of its code tends to grow a folder of generator
+programs, run in a hand-written order. Several of them declare i18n keys, each
+from its own template.
 
-neozp rebuilds zp's framework package by package. The first two packages, cfgx
+neozp is built package by package. The first two packages, cfgx
 (configuration) and i18n (translations), already depend on each other in both
 directions:
 
@@ -38,11 +38,11 @@ three costs:
    doesn't require i18n, so nothing pins the API that template targets. Only
    cfgx's example modules would notice a break.
 2. A13's convention makes every later generator carry its own copy of the
-   labels template, as zp's generators did.
+   labels template.
 3. No generator sees all the keys, so nothing checks them across packages
    before the app starts.
 
-A framework with several generators also needs what zp's `gen` gave it: one
+A framework with several generators also needs one
 command that regenerates everything in the right order, and one check for CI.
 
 ## Options
@@ -50,7 +50,7 @@ command that regenerates everything in the right order, and one check for CI.
 | # | Option | For | Against |
 |---|--------|-----|---------|
 | 1 | Keep A13's convention: every generator writes its own i18n keys | No new tool | The three costs above, once per generator |
-| 2 | One `gen` package that knows every component, as in zp | One pipeline | Every new package edits it; cfgx and i18n stop working on their own |
+| 2 | One `gen` package that knows every component | One pipeline | Every new package edits it; cfgx and i18n stop working on their own |
 | 3 | Each generator accepts extra templates over its own model | No driver | Every generator grows a template host; a consumer needs one template per producer |
 | 4 | Consumers ship generator code that a driver compiles in, the way cfgx loads a schema | Full Go for the consumer | Runs dependency code at generate time; a compile on every run; every package that exports a generator imports the driver |
 | 5 | Shared metadata: producers publish data files, consumers ship declarative generators, a driver runs them | Neither side names the other in code; a consumer needs no code and no dependency; one pipeline | A new tool to build; a query language and a template language that must stay small |
@@ -136,7 +136,7 @@ setting, an enum value, a table column.
   declare each label's `var`, plus `L10n` and `l10n`, and nothing else at
   package level. A producer keeps those names free in that package.
 - Planned, not in the first cut: an optional `meta` field (base64) for the
-  bytes `i18n.Key` accepts, which zp's route labels use.
+  bytes `i18n.Key` accepts, which route labels need.
 
 ### 5. Trivial generators
 
@@ -162,7 +162,7 @@ freezes them after its spikes.
   app's module graph, but it runs only what the manifest names. Adding a
   dependency never adds generated files.
 - **Order comes from the domains.** A step that needs a domain runs after the
-  steps that write it. zp's hand-written order list goes away.
+  steps that write it. No order list is written by hand.
 - **`check` writes nothing.** It fails if any output is stale or left over.
 - **The driver deletes what it no longer produces**, if the file still looks
   generated.
@@ -203,7 +203,7 @@ conversation.
 |---|--------|-------|-----|
 | 1 | cfgx publishes its model; an adapter turns it into labels | cfgx writes `labels/v1` itself | cfgx already builds exactly these records (`L10nModel`: variable, path, key, text) and checks their names against the rest of the generated package. An adapter would have to re-derive the names and couldn't check them |
 | 2 | `cfgx.lock.json` could serve as cfgx's domain | It isn't a domain | Its `version` is the IR version, 18 so far, and it has no resolved names |
-| 3 | One render per domain file | One render per unit, and a unit can merge several files | zp's enum and meta generators both write into `models`. Two label files for one package must become one Go file |
+| 3 | One render per domain file | One render per unit, and a unit can merge several files | Generators for enums and for columns can both write into `models`. Two label files for one package must become one Go file |
 | 4 | Nothing said about the names a consumer's template declares | The domain reserves them (§4) | Otherwise i18n's template could collide with a producer's code, and only the compiler would say so |
 | 5 | Validation always means a real generator | Checks across files may live in a query | Nobody but the consumer sees every producer's keys |
 | 6 | Extract a generator kit from `cfgx/internal` first | Don't | The driver runs no Go from schemas, so it doesn't need cfgx's loader. A kit for writing producers can wait for the second producer written in Go |
@@ -223,15 +223,12 @@ item.
 | 11 | A template writes the domain file | genx encodes the query's result as JSON | A template can't escape JSON without a function, and the result must be deterministic |
 | 12 | Output stays inside the module | It also stays out of dot-directories and module files, goes through `os.Root`, and follows one set of path rules on every OS | A dependency's generator must not write `.git/hooks` or a workflow, nor escape through a symlink |
 
-One correction to an earlier claim: the zp generators that declare i18n keys
-are enum, meta, error and routes. svg writes only static labels.
-
 ## Evidence
 
 Two things were tried on real data on 2026-11-13, with jq 1.7 and Go's
 `text/template` and `go/format`, and no custom functions in either:
 
-- **cfgx's labels.** The 62 labels of cfgx's `examples/zp` (48 with a
+- **cfgx's labels.** The 62 labels of cfgx's `examples/backend` (48 with a
   variable), copied by a script from cfgx's generated file into a `labels/v1`
   file, were rendered by one jq query and one template. The result has the
   same 117 lines of declarations as the `zz_settings_i18n.go` that
@@ -240,11 +237,11 @@ Two things were tried on real data on 2026-11-13, with jq 1.7 and Go's
   on a key that had two texts. The query and the template are in i18n's
   ADR 0003.
 - **sqlc's enum names.** A one-line `pascal` function written in jq gave the
-  same Go constant name as sqlc for all 112 values of zp's 28 enum types.
+  same Go constant name as sqlc for every enum value of a large schema.
 
 Not yet tried: the same queries on gojq, the library the driver would embed
 (the test used the C implementation); finding metafiles under `go.work` and
-vendoring; sqlc's JSON output on the version zp pins. The driver's spikes cover
+vendoring; sqlc's JSON output on a pinned older version. The driver's spikes cover
 all three.
 
 ## Consequences
