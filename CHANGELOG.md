@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Interface amendment A6, a producer that runs after a generator which also
+reads what the producer writes ([docs/interface.md](docs/interface.md) §13).
+In an app of one module, the settings' and the routes' producers type-check the
+models, whose code needs the keys that i18n's `labels` writes.
+
+- **`producers[].after`** may name such a generator, which was a cycle. It runs
+  before the producer, over the domain files written by then, and again in its
+  own place. The producer waits for the steps that write those files.
+- **`genx list`** shows it on the producer's `twice` line.
+- Where nothing but the producer writes what the generator reads, the `after`
+  is still an error.
+
+Nothing that worked with v0.3.0 changes.
+
 ## v0.3.0 (2026-12-02)
 
 Interface amendment A5, a producer that runs after named generators

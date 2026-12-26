@@ -77,7 +77,7 @@ use:
 | `producers[].check` | no | A non-empty argv that writes nothing and exits non-zero when the producer's output is stale (§9) |
 | `producers[].timeout` | no | A positive Go duration. Default `10m` |
 | `producers[].needs` | no | Domains the producer reads; it runs after the steps that write them |
-| `producers[].after` | no | Generators, each `<package>:<generator>` as `genx list` and `genx.lock` name them, that run before the producer, which then finds their files on disk (A5) |
+| `producers[].after` | no | Generators, each `<package>:<generator>` as `genx list` and `genx.lock` name them, that run before the producer, which then finds their files on disk (A5); one that also reads what the producer writes runs twice (A6) |
 | `producers[].emits` | yes | The domain files it writes, relative to the module root. A string, or `{path, domain}` for a foreign file, which doesn't name its domain itself |
 | `use` | no | A list of one-key maps: a Go **package import path** → the generators of that package's metafile to switch on, in order; or → `{generators, params}`, which also sets the metafile's parameters (A4) |
 
@@ -254,7 +254,8 @@ models/zz_enums.labels.json example.com/app/internal/gen:enum-labels
   and a producer runs after every generator in its `after` (A5). Among the
   steps ready to run, the one first in the manifest goes first: producers in
   their order, then generators in `use` order. A domain that a step needs and
-  no step writes, a cycle (through domains, an `after`, or both), an `after`
+  no step writes, a cycle (through domains, an `after`, or both; A6 says which
+  `after` isn't one), an `after`
   that names a generator `use` doesn't switch on, or two steps writing one
   file is an error.
 - **A producer with `after`** (A5) finds the files of the generators it names
@@ -469,3 +470,31 @@ What the design left open, decided by Claude (each can be overturned):
   write waits for it. If two such producers wait for different generators and
   that leaves nothing ready, the hold is dropped and the usual "run genx
   again" check applies.
+
+### A6. A producer runs after a generator that also reads what it writes (2026-12-24, decided by Claude)
+
+A5 couldn't order what an app with models, settings and i18n has. The
+settings' producer type-checks packages that hold the models' generated code,
+and that code uses the keys that i18n's `labels` generator writes. But
+`labels` reads every `labels/v1` file, the settings' own too, so it can't run
+before them. Naming the models' generators alone left the package without its
+new keys, and naming `labels` was a cycle.
+
+1. **A generator in a producer's `after` runs twice** when it waits for that
+   producer (it reads a domain the producer writes, itself or through other
+   steps) and each domain it reads has another writer that doesn't. It runs
+   just before the producer, over the domain files written by then, and again
+   in its own place, over all of them. The producer waits for those other
+   writers, so they needn't be named.
+2. **Before the producer**, its files go to disk by A5's rules, and into the
+   lock. None of its other files is deleted then: it hasn't read everything.
+3. **At the end** only the second run counts. It replaces what the first
+   wrote, and a file that only the first wrote is deleted.
+4. **Where nothing else writes a domain it reads**, there is nothing to run
+   early, and the `after` is the cycle it was.
+5. **`genx check`** runs such a generator once, in its own place, and writes
+   nothing. **`genx list`** shows it on the producer's `twice` line.
+
+What stays as it was: a first run, with none of the producer's files on disk,
+doesn't know what the producer writes. It stops with "run genx again", and the
+second run knows.

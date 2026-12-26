@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/epistemer/genx/internal/domain"
@@ -801,5 +803,66 @@ func TestTwoUnknownProducersAfterDifferentGenerators(t *testing.T) {
 	want := []string{"producer seed", "gen:stamp", "producer first", "gen:other", "producer second"}
 	if !reflect.DeepEqual(order, want) {
 		t.Errorf("order = %v, want %v", order, want)
+	}
+}
+
+// An app's settings type-check a package that i18n's generator writes a file
+// into, and that generator reads the settings' own labels too.
+func TestLoosen(t *testing.T) {
+	labels, routes, request := d("labels", 1), d("routes", 1), d("request", 1)
+	app := func(settings, admin []string) []plan.Step {
+		return []plan.Step{
+			{Name: "sqlc", Writes: []domain.Domain{request}, Known: true},
+			{Name: "settings", After: settings, Writes: []domain.Domain{labels}, Known: true, Peeked: true},
+			{Name: "admin", After: admin, Writes: []domain.Domain{routes}, Known: true, Peeked: true},
+			{Name: "models:labels", Needs: []domain.Domain{request}, Writes: []domain.Domain{labels}, Known: true},
+			{Name: "models:enums", Needs: []domain.Domain{request}, Known: true},
+			{Name: "routes:labels", Needs: []domain.Domain{routes}, Writes: []domain.Domain{labels}, Known: true},
+			{Name: "i18n:labels", Needs: []domain.Domain{labels}, Known: true},
+		}
+	}
+	names := func(steps []plan.Step) []string {
+		order, err := plan.Order(steps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, i := range order {
+			out = append(out, steps[i].Name)
+		}
+		return out
+	}
+
+	both := []string{"models:enums", "i18n:labels"}
+	steps := plan.Loosen(app(both, both))
+	for _, i := range []int{1, 2} {
+		if got := steps[i]; !slices.Equal(got.Early, []string{"i18n:labels"}) || !slices.Equal(got.After, []string{"models:enums", "models:labels"}) {
+			t.Errorf("%s: after %q, early %q", got.Name, got.After, got.Early)
+		}
+	}
+	if got, want := names(steps), []string{"sqlc", "models:labels", "models:enums", "settings", "admin", "routes:labels", "i18n:labels"}; !slices.Equal(got, want) {
+		t.Errorf("order %q, want %q", got, want)
+	}
+
+	// Where one alone names it, the settings' labels are there for the other.
+	steps = plan.Loosen(app(nil, both))
+	if got := steps[2].After; !slices.Equal(got, []string{"models:enums", "settings", "models:labels"}) {
+		t.Errorf("admin alone waits for %q", got)
+	}
+
+	// An "after" that can hold is left as it is.
+	steps = app([]string{"models:enums"}, []string{"models:labels"})
+	if got := plan.Loosen(steps); !reflect.DeepEqual(got, steps) {
+		t.Errorf("changed: %+v", got)
+	}
+
+	// Nothing else writes what the generator reads: it has nothing to do
+	// before, and the cycle is reported.
+	alone := []plan.Step{
+		{Name: "copy", After: []string{"later"}, Writes: []domain.Domain{labels}, Known: true},
+		{Name: "later", Needs: []domain.Domain{labels}, Known: true},
+	}
+	if _, err := plan.Order(plan.Loosen(alone)); err == nil || !strings.Contains(err.Error(), "wait for each other") {
+		t.Errorf("a cycle: %v", err)
 	}
 }
