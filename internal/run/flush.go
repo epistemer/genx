@@ -3,11 +3,13 @@ package run
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/epistemer/genx/internal/manifest"
+	"github.com/epistemer/genx/internal/paths"
 	"github.com/epistemer/genx/internal/render"
 )
 
@@ -22,10 +24,15 @@ import (
 // deleted at the end of the run, as before.
 //
 // early names the generators that run again after the producer (A6), and twice
-// are their outputs for now. They are written like the others, and nothing of those generators is
-// deleted yet: a file missing here may come with the domain files still to be
-// written.
-func (s *state) flushAfter(prev lock, p manifest.Producer, early []string, twice []output) error {
+// are their outputs for now. They are written like the others, and nothing of
+// those generators is deleted yet: a file missing here may come with the domain
+// files still to be written. Only the old name of a file that is written here
+// goes, where the two names differ in case alone: one directory and one lock
+// can't hold both.
+//
+// What it wrote and deleted is in prev when it returns, as the lock on disk has
+// it, so the next flush and the end of the run start from there.
+func (s *state) flushAfter(prev *lock, p manifest.Producer, early []string, twice []output) error {
 	outs := slices.Clone(twice)
 	produced := map[string]bool{}
 	for _, o := range s.outputs {
@@ -34,12 +41,19 @@ func (s *state) flushAfter(prev lock, p manifest.Producer, early []string, twice
 			outs = append(outs, o)
 		}
 	}
+	writes, folded := map[string]bool{}, map[string]bool{}
+	for _, o := range outs {
+		writes[o.path], folded[paths.Fold(o.path)] = true, true
+	}
 	// Files of these generators in the previous lock that this run no longer
-	// writes, still on disk under that name.
+	// writes, and the old names of files that it does, still on disk under
+	// that name.
 	var gone []string
 	var problems []string
 	for _, f := range prev.sorted() {
-		if produced[f] || slices.Contains(early, prev.steps[f]) || !slices.Contains(p.After, prev.steps[f]) {
+		renamed := folded[paths.Fold(f)] && !writes[f]
+		unwritten := !produced[f] && !slices.Contains(early, prev.steps[f]) && slices.Contains(p.After, prev.steps[f])
+		if !renamed && !unwritten {
 			continue
 		}
 		actual, b, err := s.onDisk(f)
@@ -55,7 +69,7 @@ func (s *state) flushAfter(prev lock, p manifest.Producer, early []string, twice
 		}
 		gone = append(gone, f)
 	}
-	more, err := s.outputProblems(prev, outs)
+	more, err := s.outputProblems(*prev, outs)
 	if err != nil {
 		return err
 	}
@@ -66,23 +80,14 @@ func (s *state) flushAfter(prev lock, p manifest.Producer, early []string, twice
 		return nil
 	}
 
-	if s.early == nil {
-		s.early = map[string]string{}
+	next := lock{exists: true, steps: maps.Clone(prev.steps)}
+	for _, f := range gone {
+		delete(next.steps, f)
 	}
 	for _, o := range outs {
-		s.early[o.path] = o.step
+		next.set(o.path, o.step)
 	}
-	partial := lock{exists: true, steps: map[string]string{}}
-	for k, v := range prev.steps {
-		partial.steps[k] = v
-	}
-	for _, f := range gone {
-		delete(partial.steps, f)
-	}
-	for k, v := range s.early {
-		partial.steps[k] = v
-	}
-	data := partial.encode()
+	data := next.encode()
 	if old, err := s.root.ReadFile(LockFile); err != nil || !bytes.Equal(old, data) {
 		if err := s.writeFile(LockFile, data); err != nil {
 			return fmt.Errorf("writing %s: %w", LockFile, err)
@@ -103,10 +108,6 @@ func (s *state) flushAfter(prev lock, p manifest.Producer, early []string, twice
 		}
 		fmt.Fprintf(s.opts.Stdout, "wrote %s\n", o.path)
 	}
-	// These may read otherwise at the end of the run, or not be written then:
-	// they are genx's own to replace or delete, as the lock on disk says.
-	for _, o := range twice {
-		prev.steps[o.path] = o.step
-	}
+	*prev = next
 	return nil
 }

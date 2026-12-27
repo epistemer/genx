@@ -30,6 +30,7 @@ func TestMain(m *testing.M) {
 		"produce": produce,
 		"consume": consume,
 		"fail":    fail,
+		"files":   files,
 		"sleepy":  sleepy,
 	})
 }
@@ -46,6 +47,19 @@ func consume() {
 	if err := os.WriteFile(os.Args[2], []byte(out), 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+}
+
+// files prints the names in the working directory as it lists them, since
+// testscript's exists finds a name in another case on some systems.
+func files() {
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	for _, e := range entries {
+		fmt.Println(e.Name())
 	}
 }
 

@@ -485,9 +485,13 @@ new keys, and naming `labels` was a cycle.
    steps) and each domain it reads has another writer that doesn't. It runs
    just before the producer, over the domain files written by then, and again
    in its own place, over all of them. The producer waits for those other
-   writers, so they needn't be named.
+   writers, so they needn't be named. A generator that ran in its own place
+   already, because the producer's writes weren't known yet, isn't run again.
 2. **Before the producer**, its files go to disk by A5's rules, and into the
    lock. None of its other files is deleted then: it hasn't read everything.
+   Only a file whose name now differs in case alone gives up its old name, as
+   one directory and one lock can't hold both. Where one of these generators
+   reads what another writes, it runs after it.
 3. **At the end** only the second run counts. It replaces what the first
    wrote, and a file that only the first wrote is deleted.
 4. **Where nothing else writes a domain it reads**, there is nothing to run

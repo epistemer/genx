@@ -9,7 +9,7 @@ Written for **genx v0.3.0** (2026-12-02): a producer can run after named
 generators (`after`, amendment A5). Nothing that worked with v0.2.0
 changes. Look at the version in the app's go.mod; if it's newer, read the
 repo's CHANGELOG.md. The source is https://github.com/epistemer/genx; the
-contract is its `docs/interface.md` (locked 2026-11-13, amendments A1–A5);
+contract is its `docs/interface.md` (locked 2026-11-13, amendments A1–A6);
 when this skill and that file disagree, the file wins. genx depends on no
 other neozp package; load the `cfgx` and `i18n` skills when wiring their
 producer and generator. Guides: `docs/guides/producer.md` and

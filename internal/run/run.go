@@ -70,6 +70,7 @@ func (s *state) execute(m *manifest.Manifest, gens []generator) error {
 	if err != nil {
 		return err
 	}
+	ran := map[string]bool{} // the generators that have run in their own place
 	for {
 		i, ok, err := pl.Next()
 		if err != nil {
@@ -87,6 +88,7 @@ func (s *state) execute(m *manifest.Manifest, gens []generator) error {
 		case i >= len(m.Producers):
 			g := gens[i-len(m.Producers)]
 			wrote, err = g.writes(), s.generate(g)
+			ran[g.step] = true
 		case check:
 			// What the producer's check sees is the disk: say first which
 			// of its generators' outputs are stale, as that may be why it fails.
@@ -94,11 +96,15 @@ func (s *state) execute(m *manifest.Manifest, gens []generator) error {
 			s.compareAfter(m.Producers[i])
 			wrote, err = s.checkProducer(m.Producers[i])
 		default:
+			// One that ran in its own place already, because the producer's
+			// writes aren't known yet, has rendered what it will: it is
+			// flushed like any other.
+			early := slices.DeleteFunc(slices.Clone(steps[i].Early), func(name string) bool { return ran[name] })
 			var twice []output
-			if twice, err = s.renderEarly(gens, steps[i].Early); err != nil {
+			if twice, err = s.renderEarly(gens, early); err != nil {
 				return err
 			}
-			if err = s.flushAfter(prev, m.Producers[i], steps[i].Early, twice); err == nil {
+			if err = s.flushAfter(&prev, m.Producers[i], early, twice); err == nil {
 				wrote, err = s.produce(m.Producers[i])
 			}
 		}
@@ -257,10 +263,6 @@ type state struct {
 	owners map[string]string
 	// outputs are the generators' files, in the order they were rendered.
 	outputs []output
-	// early holds the generators' files written before a producer that
-	// runs after them, by path to step (flushAfter), so each later flush
-	// keeps them in the lock.
-	early map[string]string
 	// check is set for genx check, which writes nothing.
 	check bool
 	// problems are what genx check found, in the order it found them;

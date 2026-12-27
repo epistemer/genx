@@ -66,6 +66,18 @@ func (l lock) has(p string) bool {
 	return false
 }
 
+// set lists p as step's, in place of every name that differs from it in case
+// alone: readLock refuses a lock with both.
+func (l lock) set(p, step string) {
+	key := paths.Fold(p)
+	for q := range l.steps {
+		if paths.Fold(q) == key {
+			delete(l.steps, q)
+		}
+	}
+	l.steps[p] = step
+}
+
 // sorted returns the lock's paths in byte order.
 func (l lock) sorted() []string {
 	ps := make([]string, 0, len(l.steps))

@@ -84,7 +84,8 @@ func (s *state) generate(g generator) error {
 // there are so far, for a producer that needs their Go files on disk and writes
 // one of those domain files itself (interface.md, A6). It keeps nothing: each
 // runs again in its own place, over all of them, and what it renders then is
-// what the run is judged by.
+// what the run is judged by. One that reads what another of them writes runs
+// after it, as it will at the end.
 func (s *state) renderEarly(gens []generator, names []string) ([]output, error) {
 	if len(names) == 0 {
 		return nil, nil
@@ -92,14 +93,38 @@ func (s *state) renderEarly(gens []generator, names []string) ([]output, error) 
 	early := *s
 	early.outputs = nil
 	early.docs, early.owners = maps.Clone(s.docs), maps.Clone(s.owners)
+	var left []generator
 	for _, g := range gens {
 		if slices.Contains(names, g.step) {
-			if err := early.generate(g); err != nil {
-				return nil, err
+			left = append(left, g)
+		}
+	}
+	for len(left) > 0 {
+		i := slices.IndexFunc(left, func(g generator) bool { return !readsFromAny(g, left) })
+		if i < 0 {
+			i = 0 // they need each other's domains: the plan says so
+		}
+		if err := early.generate(left[i]); err != nil {
+			return nil, err
+		}
+		left = slices.Delete(left, i, i+1)
+	}
+	return early.outputs, nil
+}
+
+// readsFromAny reports whether g needs a domain that another of gens writes.
+func readsFromAny(g generator, gens []generator) bool {
+	for _, other := range gens {
+		if other.step == g.step {
+			continue
+		}
+		for _, d := range other.writes() {
+			if slices.Contains(g.needs, d) {
+				return true
 			}
 		}
 	}
-	return early.outputs, nil
+	return false
 }
 
 // input builds the object a generator's units query reads: each needed

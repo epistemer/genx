@@ -865,4 +865,20 @@ func TestLoosen(t *testing.T) {
 	if _, err := plan.Order(plan.Loosen(alone)); err == nil || !strings.Contains(err.Error(), "wait for each other") {
 		t.Errorf("a cycle: %v", err)
 	}
+
+	// Another major version of the domain is no such writer: the generator
+	// would run over nothing. A guess may be of a major that has changed.
+	other := func(peeked bool) []plan.Step {
+		return []plan.Step{
+			{Name: "old", Writes: []domain.Domain{d("labels", 2)}, Known: true, Peeked: peeked},
+			{Name: "copy", After: []string{"later"}, Writes: []domain.Domain{labels}, Known: true},
+			{Name: "later", Needs: []domain.Domain{labels}, Known: true},
+		}
+	}
+	if got := plan.Loosen(other(false))[1].Early; got != nil {
+		t.Errorf("another major version: early %q", got)
+	}
+	if got := plan.Loosen(other(true))[1].Early; !slices.Equal(got, []string{"later"}) {
+		t.Errorf("a guess of another major version: early %q", got)
+	}
 }

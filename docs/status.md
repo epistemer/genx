@@ -4,6 +4,38 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-27: the review of A6, and the lock written before a producer
+
+- **Found by the review of A6 (#22):** an output of a generator that runs
+  before a producer, renamed in case alone, left both names in `genx.lock` and
+  both files on disk. genx refuses such a lock, and the way out that its message
+  gives leaves files that it refuses to replace. Proved with a failing script,
+  then fixed. The script showed three more of the kind:
+  - the same two names with A5 alone, in v0.3.0: a first producer's flush
+    deleted the old file, and the next producer's flush listed it again;
+  - a file deleted before one producer was back in the lock before the next;
+  - with no lock on disk, files written early and deleted at the end left a
+    lock that listed them, so `genx check` failed after a good run.
+- **How it got in:** the lock written before a producer was put together from two
+  maps, the previous lock and the files written early, by exact path. Reading a
+  lock compares paths without case. The end of a run makes its lock from the
+  outputs alone, which can't hold two such names, so the rule was only needed
+  in the one place that didn't have it. The other two come from the same split:
+  what a flush had deleted or created was never told to what ran after it.
+- **Why nothing caught it:** the script for A5 has two producers, but its
+  generator's file was new, never renamed or dropped, before the second one
+  failed. No script had a name that changes in case before a producer.
+- **Now:** a flush returns the lock as it is on disk, and the next flush and the
+  end of the run start from that one. `lock.set` lists a path in place of its
+  other cases. Scripts `producer_after_case` and `producer_after_early`.
+- **Also from the review:** a generator that already ran in its own place isn't
+  run early as well (it failed with "writes, which it writes too"); generators
+  that run early go in the order of what they read from each other; a writer of
+  another major version doesn't count as the other writer that A6 asks for;
+  `genx list` says "each in its own place" for more than one.
+- **Next:** v0.4.0, once a second look at the fix holds nothing.
+- **Waiting on you:** nothing.
+
 ## 2026-12-16: project skills for Claude and Gemini (docs and CI only)
 
 - **Asked by you:** "Add skills to the repos" (2026-12-16): the neozp skills

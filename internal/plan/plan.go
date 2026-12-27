@@ -105,6 +105,9 @@ func (p *Plan) writersBefore(w, i int) (before []int, ok bool) {
 			if x == i || x == w || !p.steps[x].Known || !writes(p.steps[x], d) || p.waitsForAll(x, i) {
 				continue
 			}
+			if !p.steps[x].Peeked && !containsDomain(p.steps[x].Writes, d) {
+				continue // it writes another major version, and that's no guess
+			}
 			found = true
 			before = append(before, x)
 		}

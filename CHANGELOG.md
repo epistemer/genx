@@ -16,6 +16,18 @@ models, whose code needs the keys that i18n's `labels` writes.
 
 Nothing that worked with v0.3.0 changes.
 
+Fixed, from the review of this version. The first two are in v0.3.0 too:
+
+- **A file whose name changes in case alone** (`zz_Foo.go` to `zz_foo.go`),
+  written before a producer that runs after its generator, was listed in
+  `genx.lock` under both names when a later producer failed. genx then refused
+  its own lock. The new name now takes the old one's place, on disk and in the
+  lock.
+- **A file that genx deleted before one producer** was back in the lock before
+  the next, and stayed there if that one failed.
+- **Without a lock**, files written before a producer and deleted at the end
+  left a lock that still listed them, so `genx check` failed after a good run.
+
 ## v0.3.0 (2026-12-02)
 
 Interface amendment A5, a producer that runs after named generators
