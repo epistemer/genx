@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 (2026-12-27)
 
 Interface amendment A6, a producer that runs after a generator which also
 reads what the producer writes ([docs/interface.md](docs/interface.md) §13).
