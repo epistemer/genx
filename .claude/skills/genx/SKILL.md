@@ -5,9 +5,9 @@ description: How to use genx (github.com/epistemer/genx), neozp's code generatio
 
 # Using genx
 
-Written for **genx v0.3.0** (2026-12-02): a producer can run after named
-generators (`after`, amendment A5). Nothing that worked with v0.2.0
-changes. Look at the version in the app's go.mod; if it's newer, read the
+Written for **genx v0.4.0** (2026-12-27): a producer can run after a generator
+that also reads what the producer writes (`after`, amendments A5 and A6).
+Nothing that worked with v0.3.0 changes. Look at the version in the app's go.mod; if it's newer, read the
 repo's CHANGELOG.md. The source is https://github.com/epistemer/genx; the
 contract is its `docs/interface.md` (locked 2026-11-13, amendments A1–A6);
 when this skill and that file disagree, the file wins. genx depends on no
@@ -17,7 +17,7 @@ producer and generator. Guides: `docs/guides/producer.md` and
 `examples/labels`. Every failure and its message: `docs/failures.md`. A
 step-by-step quickstart for an app on cfgx and i18n: the README.
 
-Release tags this skill is written for: `v0.3.0`.
+Release tags this skill is written for: `v0.3.0`, `v0.4.0`.
 
 ## The model
 
@@ -72,7 +72,7 @@ use:
   repeat, a malformed name, or a cycle through `after` and domains is an
   error. A producer that needs another producer's file uses `needs`, not
   `after`. `genx list` shows each producer's `after`.
-  After v0.3.0 (A6, not tagged yet), `after` may name a generator that also
+  From v0.4.0 (A6), `after` may name a generator that also
   reads what the producer writes, as i18n's `labels` does: it runs before the
   producer over what other steps wrote, and again in its own place (`twice` in
   `genx list`). An app's settings and `handlers gen` name models' `enums`,
