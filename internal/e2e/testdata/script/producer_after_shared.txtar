@@ -1,0 +1,145 @@
+# Amendment A6: a producer runs after a generator that reads what the producer
+# writes, beside what others write. The generator runs twice: before the
+# producer, over the domain files there are by then, and again in its own place.
+
+# The settings read the file that names makes of the models, and names reads the
+# settings' own file too. A first run, with no file of the settings yet, can't
+# know that they write what names reads, and says what to do.
+! exec genx
+stderr 'run genx again: the second run reads the domain from the file'
+exec genx
+stdout 'wrote zz_names.settings.json'
+exec genx
+! stdout '^wrote '
+grep '"say": "one"' zz_settings.json
+exists zz_names.settings.json
+exec genx check
+
+# genx list says that it runs twice.
+exec genx list
+cmp stdout want/list.txt
+
+# The models change. One run is enough: the settings see what is made of them now,
+# and names then reads the new settings.
+cp data/models2.json data/models.json
+exec genx
+grep '"say": "two"' zz_settings.json
+grep '"say": "two"' zz_names.settings.json
+grep '^zz_names.models.json example.com/app/gen:names$' genx.lock
+grep '^zz_names.settings.json example.com/app/gen:names$' genx.lock
+exec genx
+! stdout '^wrote '
+exec genx check
+
+# A producer that fails finds the generator's other files as they were: nothing
+# of it is deleted before it has read everything. The next run goes on.
+cp data/models3.json data/models.json
+cp manifests/failing.yaml genx.yaml
+! exec genx
+stderr 'boom'
+grep '"say": "three"' zz_names.models.json
+exists zz_names.settings.json
+grep '^zz_names.settings.json ' genx.lock
+cp manifests/names.yaml genx.yaml
+exec genx
+grep '"say": "three"' zz_names.settings.json
+exec genx check
+
+# What is made before the producer may be made otherwise after it, or not at all:
+# a file that only the first had is deleted at the end.
+cp manifests/counted.yaml genx.yaml
+exec genx
+exists zz_all.2.json
+! exists zz_all.1.json
+! grep 'zz_all.1.json' genx.lock
+! exists zz_names.models.json
+exec genx check
+
+-- genx.yaml --
+version: 1
+producers:
+  - name: models
+    run: [produce, data/models.json, zz_models.json]
+    emits: [zz_models.json]
+  - name: settings
+    run: [consume, zz_names.models.json, zz_settings.json]
+    after: [example.com/app/gen:names]
+    emits: [zz_settings.json]
+use:
+  - example.com/app/gen: [names]
+-- manifests/names.yaml --
+version: 1
+producers:
+  - name: models
+    run: [produce, data/models.json, zz_models.json]
+    emits: [zz_models.json]
+  - name: settings
+    run: [consume, zz_names.models.json, zz_settings.json]
+    after: [example.com/app/gen:names]
+    emits: [zz_settings.json]
+use:
+  - example.com/app/gen: [names]
+-- manifests/failing.yaml --
+version: 1
+producers:
+  - name: models
+    run: [produce, data/models.json, zz_models.json]
+    emits: [zz_models.json]
+  - name: settings
+    run: [fail, boom]
+    after: [example.com/app/gen:names]
+    emits: [zz_settings.json]
+use:
+  - example.com/app/gen: [names]
+-- manifests/counted.yaml --
+version: 1
+producers:
+  - name: models
+    run: [produce, data/models.json, zz_models.json]
+    emits: [zz_models.json]
+  - name: settings
+    run: [consume, zz_all.1.json, zz_settings.json]
+    after: [example.com/app/gen:all]
+    emits: [zz_settings.json]
+use:
+  - example.com/app/gen: [all]
+-- gen/gen.go --
+package gen
+-- gen/genx.meta.yaml --
+version: 1
+generators:
+  names:
+    doc: a file for each file it reads
+    needs: [consumed/v1]
+    emits: name/v1
+    units: '.["consumed/v1"][] | {domain: "name/v1", who: (if (.from | type) == "string" then .from else "settings" end), say: (.say // .from.say)}'
+    out: '"zz_names." + .who + ".json"'
+  all:
+    doc: one file, named for how many it read
+    needs: [consumed/v1]
+    emits: name/v1
+    units: '{domain: "name/v1", n: (.["consumed/v1"] | length), say: "all"}'
+    out: '"zz_all." + (.n | tostring) + ".json"'
+-- data/models.json --
+{"domain": "consumed/v1", "from": "models", "say": "one"}
+-- data/models2.json --
+{"domain": "consumed/v1", "from": "models", "say": "two"}
+-- data/models3.json --
+{"domain": "consumed/v1", "from": "models", "say": "three"}
+-- want/list.txt --
+1. producer models
+   runs    produce data/models.json zz_models.json
+   writes  zz_models.json (consumed/v1)
+2. producer settings
+   runs    consume zz_names.models.json zz_settings.json
+   after   example.com/app/gen:names
+   twice   example.com/app/gen:names: before this step, and again in its own place
+   writes  zz_settings.json (consumed/v1)
+3. example.com/app/gen:names
+   doc     a file for each file it reads
+   needs   consumed/v1
+   emits   name/v1
+
+Not switched on:
+  example.com/app/gen:all
+      one file, named for how many it read

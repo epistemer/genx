@@ -195,6 +195,22 @@ producer that needs another producer's output keeps using `needs`. `genx
 check` runs in the same order and writes nothing, so a producer's `check` sees
 the disk as it is.
 
+Where the package's code uses i18n keys, as models' enums and views do, name
+i18n's `labels` too. It reads the producer's own labels as well as the models',
+so genx runs it twice: before the producer, over the labels there are, and
+again over all of them (amendment A6). For an app with models, settings and
+staff pages:
+
+```yaml
+producers:
+  - name: settings
+    after: [github.com/epistemer/models:enums, github.com/epistemer/models:views,
+            github.com/epistemer/models:pgx, github.com/epistemer/i18n:labels]
+```
+
+`genx list` shows which generators run twice. A first run, with none of the
+producer's files on disk, can't know that yet: it says to run genx again.
+
 Without `after` (or on genx v0.2.x), break the loop by hand: delete or fix the
 stale file, run `genx` again, and let the generators rewrite it.
 

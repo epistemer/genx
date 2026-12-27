@@ -1,0 +1,116 @@
+# Amendment A6, the edges of a generator that runs before a producer and again.
+
+# Without a lock, the run before the producer writes one. When nothing is left
+# to write at the end, the lock says so, and check agrees.
+cp manifests/lonely.yaml genx.yaml
+exec genx
+! exists zz_lonely.json
+! grep 'zz_lonely.json' genx.lock
+exec genx check
+
+# Two such generators, the reader of the other's files named first in use: the
+# producer finds what both make of the files there are.
+rm genx.lock
+cp manifests/chain.yaml genx.yaml
+exec genx
+grep '"n": 2' zz_seen.json
+exec genx check
+
+# genx list has both of them on the line.
+exec genx list
+stdout 'twice   example.com/app/gen:count, example.com/app/gen:link: before this step, and again each in its own place'
+
+# A producer of which one file is there and another isn't yet: what it writes
+# isn't known, so the generator may run in its own place first. The producer
+# still runs, and then the message says what to do.
+rm zz_count.json zz_link.json zz_seen.json genx.lock
+cp manifests/half.yaml genx.yaml
+cp data/half.json zz_half.json
+! exec genx
+stderr 'run genx again: the second run reads the domain from the file'
+! stderr 'writes too'
+exec genx
+exec genx check
+
+-- gen/gen.go --
+package gen
+-- gen/genx.meta.yaml --
+version: 1
+generators:
+  lonely:
+    doc: a file while it has read one file alone
+    needs: [consumed/v1]
+    emits: name/v1
+    units: 'if (.["consumed/v1"] | length) == 1 then {domain: "name/v1"} else empty end'
+    out: '"zz_lonely.json"'
+  count:
+    doc: how many links there are
+    needs: [link/v1]
+    emits: count/v1
+    units: '{domain: "count/v1", n: (.["link/v1"] | length)}'
+    out: '"zz_count.json"'
+  link:
+    doc: a link for every file it reads, in one file
+    needs: [consumed/v1]
+    emits: link/v1
+    units: '{domain: "link/v1", n: (.["consumed/v1"] | length)}'
+    out: '"zz_link.json"'
+  late:
+    doc: what the producer in two files needs
+    needs: [seed/v1]
+    emits: late/v1
+    units: '{domain: "late/v1"}'
+    out: '"zz_late.json"'
+-- data/models.json --
+{"domain": "consumed/v1"}
+-- data/link.json --
+{"domain": "link/v1"}
+-- data/half.json --
+{"domain": "consumed/v1"}
+-- manifests/lonely.yaml --
+version: 1
+producers:
+  - name: models
+    run: [produce, data/models.json, zz_models.json]
+    emits: [{path: zz_models.json, domain: consumed/v1}]
+  - name: settings
+    run: [produce, data/models.json, zz_settings.json]
+    after: [example.com/app/gen:lonely]
+    emits: [{path: zz_settings.json, domain: consumed/v1}]
+use:
+  - example.com/app/gen: [lonely]
+-- data/seed.json --
+{"domain": "seed/v1"}
+-- data/rest.json --
+{"domain": "rest/v1"}
+-- manifests/chain.yaml --
+version: 1
+producers:
+  - name: models
+    run: [produce, data/models.json, zz_models.json]
+    emits: [{path: zz_models.json, domain: consumed/v1}]
+  - name: links
+    run: [produce, data/link.json, zz_links.json]
+    emits: [{path: zz_links.json, domain: link/v1}]
+  - name: settings
+    run: [consume, zz_count.json, zz_seen.json]
+    after: [example.com/app/gen:count, example.com/app/gen:link]
+    emits: [{path: zz_seen.json, domain: consumed/v1}]
+use:
+  - example.com/app/gen: [count, link]
+-- manifests/half.yaml --
+version: 1
+producers:
+  - name: models
+    run: [produce, data/models.json, zz_models.json]
+    emits: [{path: zz_models.json, domain: consumed/v1}]
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.json]
+    emits: [{path: zz_seed.json, domain: seed/v1}]
+  - name: half
+    run: [produce, data/rest.json, zz_rest.json]
+    needs: [late/v1]
+    after: [example.com/app/gen:link]
+    emits: [zz_half.json, zz_rest.json]
+use:
+  - example.com/app/gen: [link, late]

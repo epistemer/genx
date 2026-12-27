@@ -1,0 +1,138 @@
+# An output whose name changes only in case, written before a producer that runs
+# after its generator. The lock compares names without case, so it may never
+# hold both names, and one directory may not keep both files.
+
+# Amendment A5: two producers, each after its own generator. The second fails.
+cp manifests/good.yaml genx.yaml
+exec genx
+grep '^zz_Seed.stamp.json ' genx.lock
+cp data/lower.json data/seed.json
+cp manifests/failing.yaml genx.yaml
+! exec genx
+stderr 'boom'
+grep '^zz_seed.stamp.json ' genx.lock
+! grep 'zz_Seed.stamp.json' genx.lock
+cp manifests/good.yaml genx.yaml
+exec genx
+exec genx check
+exec files
+! stdout 'zz_Seed.stamp.json'
+
+# A file that a finished generator no longer writes was deleted before the first
+# producer: the lock doesn't take it back before the second.
+cp data/other.json data/seed.json
+cp manifests/failing.yaml genx.yaml
+! exec genx
+stderr 'boom'
+grep '^zz_other.stamp.json ' genx.lock
+! grep 'zz_seed.stamp.json' genx.lock
+cp manifests/good.yaml genx.yaml
+exec genx
+exec genx check
+
+# Amendment A6: the generator reads what the producer writes, too, so it runs
+# twice. The old name goes before the producer, which would otherwise find both.
+cp data/models_upper.json data/models.json
+cp manifests/twice.yaml genx.yaml
+exec genx
+grep '^zz_Models.name.json ' genx.lock
+cp data/models_lower.json data/models.json
+cp manifests/twice_failing.yaml genx.yaml
+! exec genx
+stderr 'boom'
+grep '^zz_models.name.json ' genx.lock
+! grep 'zz_Models.name.json' genx.lock
+exec files
+! stdout 'zz_Models.name.json'
+cp manifests/twice.yaml genx.yaml
+exec genx
+exec genx check
+exec files
+stdout 'zz_models.name.json'
+! stdout 'zz_Models.name.json'
+
+-- gen/gen.go --
+package gen
+-- gen/genx.meta.yaml --
+version: 1
+generators:
+  stamp:
+    doc: writes a stamp named after the seed
+    needs: [seed/v1]
+    emits: stamp/v1
+    units: '{domain: "stamp/v1", name: .["seed/v1"][0].name}'
+    out: '"zz_" + .name + ".stamp.json"'
+  other:
+    doc: writes another file
+    needs: [seed/v1]
+    emits: other/v1
+    units: '{domain: "other/v1"}'
+    out: '"zz_other.other.json"'
+  names:
+    doc: a file for each file it reads
+    needs: [consumed/v1]
+    emits: name/v1
+    units: '.["consumed/v1"][] | {domain: "name/v1", who: (.who // "Settings")}'
+    out: '"zz_" + .who + ".name.json"'
+-- data/seed.json --
+{"domain": "seed/v1", "name": "Seed"}
+-- data/lower.json --
+{"domain": "seed/v1", "name": "seed"}
+-- data/other.json --
+{"domain": "seed/v1", "name": "other"}
+-- data/models_upper.json --
+{"domain": "consumed/v1", "who": "Models"}
+-- data/models_lower.json --
+{"domain": "consumed/v1", "who": "models"}
+-- manifests/good.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+use:
+  - example.com/app/gen: [stamp, other]
+-- manifests/failing.yaml --
+version: 1
+producers:
+  - name: seed
+    run: [produce, data/seed.json, zz_seed.seed.json]
+    emits: [zz_seed.seed.json]
+  - name: first
+    run: [produce, data/first.json, zz_first.json]
+    after: [example.com/app/gen:stamp]
+    emits: [{path: zz_first.json, domain: first/v1}]
+  - name: second
+    run: [fail, boom]
+    after: [example.com/app/gen:other]
+    emits: [{path: zz_second.json, domain: second/v1}]
+use:
+  - example.com/app/gen: [stamp, other]
+-- data/first.json --
+{"name": "first"}
+-- manifests/twice.yaml --
+version: 1
+producers:
+  - name: models
+    run: [produce, data/models.json, zz_models.json]
+    emits: [{path: zz_models.json, domain: consumed/v1}]
+  - name: settings
+    run: [produce, data/settings.json, zz_settings.json]
+    after: [example.com/app/gen:names]
+    emits: [{path: zz_settings.json, domain: consumed/v1}]
+use:
+  - example.com/app/gen: [names]
+-- manifests/twice_failing.yaml --
+version: 1
+producers:
+  - name: models
+    run: [produce, data/models.json, zz_models.json]
+    emits: [{path: zz_models.json, domain: consumed/v1}]
+  - name: settings
+    run: [fail, boom]
+    after: [example.com/app/gen:names]
+    emits: [{path: zz_settings.json, domain: consumed/v1}]
+use:
+  - example.com/app/gen: [names]
+-- data/settings.json --
+{"name": "settings"}

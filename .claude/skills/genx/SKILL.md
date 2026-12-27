@@ -9,7 +9,7 @@ Written for **genx v0.3.0** (2026-12-02): a producer can run after named
 generators (`after`, amendment A5). Nothing that worked with v0.2.0
 changes. Look at the version in the app's go.mod; if it's newer, read the
 repo's CHANGELOG.md. The source is https://github.com/epistemer/genx; the
-contract is its `docs/interface.md` (locked 2026-11-13, amendments A1–A5);
+contract is its `docs/interface.md` (locked 2026-11-13, amendments A1–A6);
 when this skill and that file disagree, the file wins. genx depends on no
 other neozp package; load the `cfgx` and `i18n` skills when wiring their
 producer and generator. Guides: `docs/guides/producer.md` and
@@ -72,6 +72,11 @@ use:
   repeat, a malformed name, or a cycle through `after` and domains is an
   error. A producer that needs another producer's file uses `needs`, not
   `after`. `genx list` shows each producer's `after`.
+  After v0.3.0 (A6, not tagged yet), `after` may name a generator that also
+  reads what the producer writes, as i18n's `labels` does: it runs before the
+  producer over what other steps wrote, and again in its own place (`twice` in
+  `genx list`). An app's settings and `handlers gen` name models' `enums`,
+  `views` and `pgx`, and i18n's `labels`.
 - **Parameters** (A4, from v0.2.0): the list form keeps every default. An
   unknown parameter, or a value whose JSON type differs from a non-null
   default's, is an error with file and line. Values belong to the entry: a
