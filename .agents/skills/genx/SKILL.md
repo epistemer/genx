@@ -81,6 +81,9 @@ use:
   unknown parameter, or a value whose JSON type differs from a non-null
   default's, is an error with file and line. Values belong to the entry: a
   package in two entries runs each entry's generators with its own values.
+- **A generator's time** (A7, newer than v0.4.0): `timeout: 2m` in the map form
+  of its `use` entry, for each generator of the entry; 30 s without one. Give a
+  slow one an entry of its own.
 - Unknown fields are errors; messages carry file and line.
 
 ## A trivial generator (genx.meta.yaml in an importable package's directory)
@@ -124,7 +127,7 @@ generators:
   order. Refused: the clock and dates (`now`, `strftime`, ...), `env`/`$ENV`,
   `input(s)`, `debug`, `stderr`, `halt`, `import`/`include`. Use `\p{L}`,
   `\p{N}`, not `[[:alnum:]]`. `error("...")` stops the run with the message.
-  A generator's queries share 30 s.
+  A generator's queries share 30 s, or the app's `timeout` for it (A7).
 
 ## Domain files and labels/v1
 

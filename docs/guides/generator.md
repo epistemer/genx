@@ -215,6 +215,9 @@ generators:
 - [params.txtar](../../internal/e2e/testdata/script/params.txtar) runs this
   shape end to end.
 
+An app also says how long a generator may take, next to `params`: `timeout: 2m`
+in its `use` entry. Without one a generator's queries share 30 seconds.
+
 Test with other values with `genxtest.RenderParams`; `Render` uses the
 defaults:
 

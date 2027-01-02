@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/epistemer/genx/internal/domain"
 	"github.com/epistemer/genx/internal/manifest"
@@ -30,6 +31,7 @@ type generator struct {
 	emits    domain.Domain
 	params   []param        // by name, for genx list
 	vars     map[string]any // $params, as every query reads it
+	timeout  time.Duration  // what its queries share
 }
 
 // writes is the domain a generator writes, if it emits one.
@@ -78,6 +80,9 @@ func compileUse(u manifest.Use, dir string) ([]generator, error) {
 		g, err := compile(u.Package, mf, root, name, params)
 		if err != nil {
 			return nil, err
+		}
+		if u.Timeout > 0 {
+			g.timeout = u.Timeout
 		}
 		gens = append(gens, g)
 	}
@@ -188,7 +193,7 @@ func compile(pkg string, mf *meta.Metafile, root *os.Root, name string, params [
 	}
 	step := pkg + ":" + name
 	g := generator{step: step, doc: mg.Doc, needs: mg.Needs, emits: mg.Emits,
-		params: params, vars: paramsObject(params)}
+		params: params, vars: paramsObject(params), timeout: GeneratorTimeout}
 	var err error
 	if g.units, err = query.Compile(fmt.Sprintf("%s/%s:%d: units", pkg, MetaFile, mg.UnitsLine), mf.Defs, mg.Units, ParamsVar); err != nil {
 		return generator{}, err

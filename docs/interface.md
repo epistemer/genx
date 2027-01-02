@@ -79,7 +79,7 @@ use:
 | `producers[].needs` | no | Domains the producer reads; it runs after the steps that write them |
 | `producers[].after` | no | Generators, each `<package>:<generator>` as `genx list` and `genx.lock` name them, that run before the producer, which then finds their files on disk (A5); one that also reads what the producer writes runs twice (A6) |
 | `producers[].emits` | yes | The domain files it writes, relative to the module root. A string, or `{path, domain}` for a foreign file, which doesn't name its domain itself |
-| `use` | no | A list of one-key maps: a Go **package import path** → the generators of that package's metafile to switch on, in order; or → `{generators, params}`, which also sets the metafile's parameters (A4) |
+| `use` | no | A list of one-key maps: a Go **package import path** → the generators of that package's metafile to switch on, in order; or → `{generators, params, timeout}`, which also sets the metafile's parameters (A4) and how long each of the entry's generators has (A7) |
 
 - `use` names packages (ADR 0003). genx resolves them all with one
   `go list -f '{{.Dir}}'`, so module mode, `replace`, `go.work` and
@@ -176,7 +176,8 @@ generators:
   `include`, `get_search_list`, `modulemeta`, `$__loc__`.
 - **Failing.** `error("...")` stops the run. genx prints the message with the
   generator, its package and the input files.
-- **Time.** A generator's queries share 30 seconds, checked between units.
+- **Time.** A generator's queries share 30 seconds, or its `use` entry's
+  `timeout` (A7), checked between units.
   A template can't be stopped once it runs.
 
 ## 6. Templates
@@ -502,3 +503,38 @@ new keys, and naming `labels` was a cycle.
 What stays as it was: a first run, with none of the producer's files on disk,
 doesn't know what the producer writes. It stops with "run genx again", and the
 second run knows.
+
+### A7. A timeout for a generator (proposed 2027-01-02, for epistemer to lock before the release)
+
+A producer has a `timeout` in the manifest. A generator had 30 seconds, fixed
+in genx, and no way to get more. How long it needs depends on the app's files and
+computers, so the app says it:
+
+```yaml
+use:
+  - example.com/shop/gen:
+      generators: [views]
+      timeout: 2m
+```
+
+1. **`timeout` in the map form of a `use` entry** is a positive Go duration, as
+   a producer's is, with the same errors. Without one a generator has 30
+   seconds, as before. The list form keeps the 30 seconds.
+2. **It is for each generator of the entry,** not for all of them together, and
+   for each run of one that runs twice (A6). A package named in two entries
+   gives each entry's generators that entry's time, so one slow generator gets
+   its own by an entry of its own.
+3. **The message of a timeout says how to raise it,** with the map form to write.
+4. **`genx list`** doesn't show it, as it doesn't show a producer's. It changes
+   nothing that is written, so it isn't in `genx.lock` either.
+
+What was weighed:
+
+- **A list of durations by generator's name** in the entry: a second place that
+  names the generators, for what a second entry does already.
+- **A default of the package's own, in `genx.meta.yaml`** (proposed, not built):
+  a `timeout` on a generator there, below the app's own, would spare each app
+  the line where a generator is known to be slow. But a genx before this one
+  refuses a metafile with a field that it doesn't know, so a package that used
+  it would fail in every app until that app raises genx. It can come later
+  without changing anything here.

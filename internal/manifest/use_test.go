@@ -3,6 +3,7 @@ package manifest
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestUseMapForm(t *testing.T) {
@@ -65,6 +66,19 @@ use:
 	}
 }
 
+// A timeout belongs to its entry; zero stands for none given.
+func TestUseTimeout(t *testing.T) {
+	m, err := Parse("genx.yaml", []byte("version: 1\nuse:\n  - example.com/a: {generators: [x], timeout: 2m}\n  - example.com/a: [y]\n  - example.com/b: {generators: [z]}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []time.Duration{2 * time.Minute, 0, 0} {
+		if got := m.Use[i].Timeout; got != want {
+			t.Errorf("use[%d]: timeout = %v, want %v", i, got, want)
+		}
+	}
+}
+
 func TestUseMapFormErrors(t *testing.T) {
 	for _, tt := range []struct {
 		name, use, want string
@@ -82,7 +96,15 @@ func TestUseMapFormErrors(t *testing.T) {
 		{"params not a mapping", "  - example.com/a: {generators: [x], params: [dir]}\n",
 			"genx.yaml:3: use[0].example.com/a.params: must be a mapping of parameter names to values"},
 		{"a scalar entry", "  - example.com/a: x\n",
-			"genx.yaml:3: use[0].example.com/a: must be a sequence of generator names, or a mapping {generators, params}"},
+			"genx.yaml:3: use[0].example.com/a: must be a sequence of generator names, or a mapping {generators, params, timeout}"},
+		{"a timeout that isn't a duration", "  - example.com/a:\n      generators: [x]\n      timeout: soon\n",
+			`genx.yaml:5: use[0].example.com/a.timeout: invalid duration "soon"`},
+		{"a timeout without a unit", "  - example.com/a: {generators: [x], timeout: 60}\n",
+			"genx.yaml:3: use[0].example.com/a.timeout: must be a string"},
+		{"a timeout of nothing", "  - example.com/a: {generators: [x], timeout: 0s}\n",
+			"genx.yaml:3: use[0].example.com/a.timeout: must be positive"},
+		{"a negative timeout", "  - example.com/a: {generators: [x], timeout: -5s}\n",
+			"genx.yaml:3: use[0].example.com/a.timeout: must be positive"},
 		{"a duplicate parameter", "  - example.com/a:\n      generators: [x]\n      params:\n        dir: a\n        dir: b\n",
 			`genx.yaml:7: use[0].example.com/a.params.dir: duplicate key "dir"`},
 		{"a .inf value", "  - example.com/a: {generators: [x], params: {n: .inf}}\n",

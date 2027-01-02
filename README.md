@@ -104,7 +104,8 @@ What's next:
   `go tool genx list` shows the ones in your build that aren't. A
   generator that takes parameters, such as the directory it writes to, gets
   them from the entry's map form:
-  `- <package>: {generators: [...], params: {dir: internal/db}}`.
+  `- <package>: {generators: [...], params: {dir: internal/db}}`. One that
+  needs more than 30 seconds gets a `timeout` there.
 - Writing a producer: [docs/guides/producer.md](docs/guides/producer.md).
 - Writing a generator: [docs/guides/generator.md](docs/guides/generator.md),
   with a complete, tested example in [examples/labels](examples/labels).
