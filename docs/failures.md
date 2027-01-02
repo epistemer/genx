@@ -61,6 +61,8 @@ and aliases that expand to too many values.
 | …null for a parameter with a non-null default | `must be a string, as its default "" is` | [params_failures](../internal/e2e/testdata/script/params_failures.txtar) |
 | The map form of `use` without `generators` | `example.com/app/gen.generators: required` | [params_failures](../internal/e2e/testdata/script/params_failures.txtar) |
 | An unknown field in the map form | `example.com/app/gen.param: unknown field` | [params_failures](../internal/e2e/testdata/script/params_failures.txtar) |
+| A `use` entry's timeout that isn't a duration | `example.com/app/gen.timeout: invalid duration "soon"` | [generator_timeout](../internal/e2e/testdata/script/generator_timeout.txtar) |
+| …or isn't above zero | `example.com/app/gen.timeout: must be positive` | [generator_timeout](../internal/e2e/testdata/script/generator_timeout.txtar) |
 | `params` that isn't a mapping | `params: must be a mapping of parameter names to values` | [params_failures](../internal/e2e/testdata/script/params_failures.txtar) |
 | A `use` entry that is neither a list nor a mapping | `must be a sequence of generator names, or a mapping` | [params_failures](../internal/e2e/testdata/script/params_failures.txtar) |
 
@@ -121,7 +123,7 @@ invalid file per `labels/v1` rule, each with its message.
 | An emitted file breaks its domain's rules | `zz_x.labels.json: package: required` | [failures](../internal/e2e/testdata/script/failures.txtar) |
 | `out` gives more than one value | `out gave 2 values for a unit; it must give one path` | [out_refusals](../internal/e2e/testdata/script/out_refusals.txtar) |
 | `out` gives something other than a string | `out gave a number; it must give a path as a string` | [out_refusals](../internal/e2e/testdata/script/out_refusals.txtar) |
-| A generator's queries run past 30 s | not scripted: it takes 30 s; `internal/query` tests the timeout with a short one | — |
+| A generator's queries run past their time, 30 s or the `use` entry's `timeout` | `timed out after 200ms (raise it with a timeout in the package's use entry in genx.yaml, such as {generators: [endless], timeout: 400ms})` | [generator_timeout](../internal/e2e/testdata/script/generator_timeout.txtar) |
 
 ## Where outputs may go
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+Interface amendment A7, a timeout for a generator
+([docs/interface.md](docs/interface.md) §13).
+
+- **`timeout` in the map form of a `use` entry** is how long each of its
+  generators has for its queries, in the form a producer's `timeout` has:
+  `- <package>: {generators: [views], timeout: 2m}`. Without one it is the 30
+  seconds it was.
+- The message of a generator that ran out of time says how to give it more.
+
 ## v0.4.0 (2026-12-27)
 
 Interface amendment A6, a producer that runs after a generator which also

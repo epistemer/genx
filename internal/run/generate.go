@@ -15,14 +15,15 @@ import (
 	"github.com/epistemer/genx/internal/render"
 )
 
-// GeneratorTimeout is the time a generator's queries share (interface.md §5).
+// GeneratorTimeout is the time a generator's queries share where its use entry
+// gives no other (interface.md §5, A7).
 const GeneratorTimeout = 30 * time.Second
 
 // generate runs one generator: its units query over the input, then, for
 // each unit, out and the template (or the JSON encoding of an emitted
 // domain). Nothing is written here.
 func (s *state) generate(g generator) error {
-	ctx, cancel := context.WithTimeout(s.ctx, GeneratorTimeout)
+	ctx, cancel := context.WithTimeout(s.ctx, g.timeout)
 	defer cancel()
 
 	input, files := s.input(g)
@@ -178,7 +179,9 @@ func (s *state) timedOut(ctx context.Context, g generator) error {
 		return s.ctx.Err()
 	}
 	if ctx.Err() != nil {
-		return fmt.Errorf("%s: timed out after %s", g.step, GeneratorTimeout)
+		name := g.step[strings.LastIndex(g.step, ":")+1:]
+		return fmt.Errorf("%s: timed out after %s (raise it with a timeout in the package's use entry in %s, such as {generators: [%s], timeout: %s})",
+			g.step, g.timeout, ManifestFile, name, 2*g.timeout)
 	}
 	return nil
 }

@@ -27,7 +27,7 @@ cp genx-shape.yaml genx.yaml
 stderr 'genx.yaml:4: use\[0\].example.com/app/gen.generators: required$'
 stderr 'genx.yaml:6: use\[1\].example.com/app/gen.param: unknown field$'
 stderr 'genx.yaml:8: use\[2\].example.com/app/gen.params: must be a mapping of parameter names to values$'
-stderr 'genx.yaml:10: use\[3\].example.com/app/gen: must be a sequence of generator names, or a mapping \{generators, params\}$'
+stderr 'genx.yaml:10: use\[3\].example.com/app/gen: must be a sequence of generator names, or a mapping \{generators, params, timeout\}$'
 
 # The metafile's declarations.
 cp genx-bad.yaml genx.yaml

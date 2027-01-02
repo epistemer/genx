@@ -4,6 +4,25 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2027-01-02: amendment A7, a timeout for a generator (proposed)
+
+- **An app needs it:** a generator had genx's 30 seconds and nothing could give it
+  more, whatever its domain files and the computer are like.
+- **How it got in:** the limit was picked in the interface's review as a guard
+  against a query that never ends, for generators as small as the first ones.
+  A producer's time became a field of the manifest, a generator's stayed a
+  constant, and its message said only that the time was over.
+- **Why nothing caught it:** `failures.md` said "not scripted: it takes 30 s".
+  What no script could try, nobody met before an app did.
+- **Landed:** `timeout` in the map form of a `use` entry, by the code that reads
+  a producer's; the message shows the line to write; the script
+  `generator_timeout`, with a query that never ends.
+- **Decided for you:** the details in A7. A default of the package's own in
+  `genx.meta.yaml` is written down there and not built: an older genx refuses
+  a metafile with a field that it doesn't know.
+- **Next:** the release.
+- **Waiting on you:** A7, before the release.
+
 ## 2026-12-27: the review of A6, and the lock written before a producer
 
 - **Found by the review of A6 (#22):** an output of a generator that runs

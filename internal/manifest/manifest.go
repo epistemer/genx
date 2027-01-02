@@ -50,6 +50,10 @@ type Use struct {
 	// Params are the values the entry's map form sets, in the order
 	// written (interface amendment A4). The list form sets none.
 	Params []Param
+	// Timeout is the time each of the entry's generators has for its
+	// queries, from the map form; zero means genx's own (interface
+	// amendment A7).
+	Timeout time.Duration
 	// Path is the entry's field path in messages, such as
 	// "use[0].example.com/app/gen".
 	Path string
@@ -190,19 +194,8 @@ func parseProducer(file string, node *yaml.Node, path string, seenProducers map[
 	}
 
 	// timeout: optional, positive Go duration, default 10m
-	if timeoutEntry := yamlx.FindEntry(entries, "timeout"); timeoutEntry != nil {
-		timeoutPath := yamlx.FieldPath(path, "timeout")
-		tStr, ok := yamlx.ReadString(timeoutEntry.ValNode, timeoutPath, errs)
-		if ok {
-			dur, err := time.ParseDuration(tStr)
-			if err != nil {
-				errs.Add(timeoutEntry.ValNode.Line, timeoutPath, fmt.Sprintf("invalid duration %q", tStr))
-			} else if dur <= 0 {
-				errs.Add(timeoutEntry.ValNode.Line, timeoutPath, "must be positive")
-			} else {
-				p.Timeout = dur
-			}
-		}
+	if d, ok := parseTimeout(entries, path, errs); ok {
+		p.Timeout = d
 	}
 
 	// needs: optional, sequence of domains
@@ -274,6 +267,30 @@ func parseProducer(file string, node *yaml.Node, path string, seenProducers map[
 	}
 
 	return p
+}
+
+// parseTimeout reads the optional timeout among entries: a positive Go
+// duration. Without one, or with a wrong one, which it reports, it says false.
+func parseTimeout(entries []yamlx.Entry, path string, errs *yamlx.Errors) (time.Duration, bool) {
+	entry := yamlx.FindEntry(entries, "timeout")
+	if entry == nil {
+		return 0, false
+	}
+	path = yamlx.FieldPath(path, "timeout")
+	text, ok := yamlx.ReadString(entry.ValNode, path, errs)
+	if !ok {
+		return 0, false
+	}
+	d, err := time.ParseDuration(text)
+	if err != nil {
+		errs.Add(entry.ValNode.Line, path, fmt.Sprintf("invalid duration %q", text))
+		return 0, false
+	}
+	if d <= 0 {
+		errs.Add(entry.ValNode.Line, path, "must be positive")
+		return 0, false
+	}
+	return d, true
 }
 
 func parseArgv(node *yaml.Node, path string, errs *yamlx.Errors) []string {
@@ -411,8 +428,9 @@ func parseUse(file string, node *yaml.Node, path string, seenUse map[string]bool
 	switch valNode.Kind {
 	case yaml.SequenceNode:
 	case yaml.MappingNode:
-		// The map form: {generators: [...], params: {name: value}}.
-		fields := yamlx.MappingEntries(file, valNode, pkgFieldPath, []string{"generators", "params"}, errs)
+		// The map form: {generators: [...], params: {name: value}, timeout: 2m}.
+		fields := yamlx.MappingEntries(file, valNode, pkgFieldPath, []string{"generators", "params", "timeout"}, errs)
+		u.Timeout, _ = parseTimeout(fields, pkgFieldPath, errs)
 		if paramsEntry := yamlx.FindEntry(fields, "params"); paramsEntry != nil {
 			u.Params = parseParams(file, paramsEntry.ValNode, yamlx.FieldPath(pkgFieldPath, "params"), errs)
 		}
@@ -428,7 +446,7 @@ func parseUse(file string, node *yaml.Node, path string, seenUse map[string]bool
 			return u, false
 		}
 	default:
-		errs.Add(valNode.Line, pkgFieldPath, "must be a sequence of generator names, or a mapping {generators, params}")
+		errs.Add(valNode.Line, pkgFieldPath, "must be a sequence of generator names, or a mapping {generators, params, timeout}")
 		return u, false
 	}
 	if len(gensNode.Content) == 0 {
